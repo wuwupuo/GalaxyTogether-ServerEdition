@@ -1,0 +1,63 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-server:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: galaxy-server-linux-x64
+            binary: galaxy-server
+          - os: windows-latest
+            artifact: galaxy-server-windows-x64.exe
+            binary: galaxy-server.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build galaxy-server
+        working-directory: rust
+        run: cargo build --release --locked -p galaxy-server
+      - name: Stage artifact
+        shell: bash
+        run: |
+          mkdir -p out
+          cp "rust/target/release/${{ matrix.binary }}" "out/${{ matrix.artifact }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: out/${{ matrix.artifact }}
+
+  release:
+    needs: build-server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Collect release assets
+        run: |
+          cp release/GalaxyTogether-ServerEdition-0.3.137-windows-x64.zip .
+          find out -maxdepth 2 -type f -print
+          sha256sum GalaxyTogether-ServerEdition-0.3.137-windows-x64.zip out/*/* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "Galaxy Together Server Edition ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            "GalaxyTogether-ServerEdition-0.3.137-windows-x64.zip" \
+            out/*/* \
+            "SHA256SUMS.txt"
