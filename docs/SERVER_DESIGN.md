@@ -13,7 +13,7 @@
 
 ### 2.1 QUIC
 
-- 库：quinn 0.11 + rustls 0.23（ring provider），ALPN = galaxy-together/1。
+- 库：quinn 0.11 + rustls 0.23（ring provider），ALPN = galaxy-together/1；服务端与客户端均启用 BBR 拥塞控制，在高延迟/有丢包链路上比 Cubic 更稳。
 - 仅绑定 UDP，无任何 TCP 监听；控制面与游戏数据面共用一条 QUIC 连接。
 - 每个控制 RPC / 每个中继请求使用一条双向 QUIC 流：无跨请求队头阻塞，避免 TCP 的粘包与重传放大。
 - 单条连接默认：keep-alive 10s，idle timeout 60s；服务器配置中继超时默认 180s（覆盖存档/大包场景）。

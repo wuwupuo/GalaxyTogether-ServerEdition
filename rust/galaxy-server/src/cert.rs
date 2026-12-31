@@ -68,7 +68,8 @@ fn identity_from_pem(cert_pem: String, key_pem: String, generated: bool) -> Resu
 fn write_key_file(path: &Path, content: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).with_context(|| format!("could not create {}", parent.display()))?;
+            fs::create_dir_all(parent)
+                .with_context(|| format!("could not create {}", parent.display()))?;
         }
     }
     #[cfg(unix)]
@@ -87,14 +88,18 @@ fn write_key_file(path: &Path, content: &str) -> Result<()> {
     #[cfg(not(unix))]
     {
         // Windows has no POSIX mode bits; the key inherits the data-dir ACL.
-        fs::write(path, content).with_context(|| format!("could not write private key {}", path.display()))?;
+        fs::write(path, content)
+            .with_context(|| format!("could not write private key {}", path.display()))?;
     }
     Ok(())
 }
 
 fn generate_identity() -> Result<(String, String)> {
-    let certified = rcgen::generate_simple_self_signed(vec!["galaxy-server".to_string(), "localhost".to_string()])
-        .map_err(|e| anyhow!("rcgen could not generate a self-signed certificate: {e}"))?;
+    let certified = rcgen::generate_simple_self_signed(vec![
+        "galaxy-server".to_string(),
+        "localhost".to_string(),
+    ])
+    .map_err(|e| anyhow!("rcgen could not generate a self-signed certificate: {e}"))?;
     Ok((certified.cert.pem(), certified.key_pair.serialize_pem()))
 }
 
@@ -145,7 +150,10 @@ fn ring_provider() -> rustls::crypto::CryptoProvider {
 /// Build the quinn server configuration: TLS 1.3 with the server's certificate,
 /// ALPN `galaxy-together/1`, no 0-RTT, keep-alive/idle timeouts and stream caps
 /// from the config. Only UDP is used by quinn.
-pub fn build_quinn_server_config(identity: &ServerIdentity, cfg: &Config) -> Result<quinn::ServerConfig> {
+pub fn build_quinn_server_config(
+    identity: &ServerIdentity,
+    cfg: &Config,
+) -> Result<quinn::ServerConfig> {
     let provider = ring_provider();
     let _ = provider.clone().install_default();
     let key = parse_key(&identity.key_pem)?;
@@ -157,15 +165,19 @@ pub fn build_quinn_server_config(identity: &ServerIdentity, cfg: &Config) -> Res
         .context("certificate/private key pair is not usable for TLS")?;
     tls.alpn_protocols = vec![ALPN.to_vec()];
     // 0-RTT is intentionally never enabled (rustls default max_early_data_size=0).
-    let quic = quinn::crypto::rustls::QuicServerConfig::try_from(tls).context("could not build QUIC server TLS config")?;
+    let quic = quinn::crypto::rustls::QuicServerConfig::try_from(tls)
+        .context("could not build QUIC server TLS config")?;
     let mut server = quinn::ServerConfig::with_crypto(Arc::new(quic));
 
     let mut transport = quinn::TransportConfig::default();
+    // BBR congestion control (quinn's BBR implementation) on the server side too.
+    transport.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
     transport.max_concurrent_bidi_streams(quinn::VarInt::from_u32(cfg.max_concurrent_streams));
     transport.max_concurrent_uni_streams(quinn::VarInt::from_u32(0));
     transport.keep_alive_interval(Some(Duration::from_secs(cfg.keep_alive_secs)));
     transport.max_idle_timeout(Some(
-        quinn::IdleTimeout::try_from(Duration::from_secs(cfg.idle_timeout_secs)).context("invalid idle timeout")?,
+        quinn::IdleTimeout::try_from(Duration::from_secs(cfg.idle_timeout_secs))
+            .context("invalid idle timeout")?,
     ));
     // A single relay frame is at most ~1 MiB; allow one whole frame plus
     // headroom per stream and enough aggregate credit for concurrent relays.
@@ -196,15 +208,18 @@ pub struct ServerInfoDoc {
 
 /// Write `server.info` atomically in the data directory.
 pub fn write_server_info(data_dir: &Path, doc: &ServerInfoDoc) -> Result<()> {
-    fs::create_dir_all(data_dir).with_context(|| format!("could not create data dir {}", data_dir.display()))?;
+    fs::create_dir_all(data_dir)
+        .with_context(|| format!("could not create data dir {}", data_dir.display()))?;
     let text = format!("{}\n", serde_json::to_string_pretty(doc)?);
     let final_path = data_dir.join("server.info");
     let tmp_path = data_dir.join("server.info.tmp");
-    fs::write(&tmp_path, text.as_bytes()).with_context(|| format!("could not write {}", tmp_path.display()))?;
+    fs::write(&tmp_path, text.as_bytes())
+        .with_context(|| format!("could not write {}", tmp_path.display()))?;
     if fs::rename(&tmp_path, &final_path).is_err() {
         // Windows rename-over-existing should work, but fall back just in case.
         let _ = fs::remove_file(&final_path);
-        fs::rename(&tmp_path, &final_path).with_context(|| format!("could not finalize {}", final_path.display()))?;
+        fs::rename(&tmp_path, &final_path)
+            .with_context(|| format!("could not finalize {}", final_path.display()))?;
     }
     Ok(())
 }
@@ -298,7 +313,10 @@ mod tests {
         let text = fs::read_to_string(dir.path().join("server.info")).unwrap();
         let back: ServerInfoDoc = serde_json::from_str(&text).unwrap();
         assert_eq!(back, doc);
-        assert!(!text.contains("\"create_key\""), "server.info must never contain the access key");
+        assert!(
+            !text.contains("\"create_key\""),
+            "server.info must never contain the access key"
+        );
         assert!(text.contains("create_key_required"));
     }
 }

@@ -1,0 +1,14 @@
+{
+  "connection_string": "galaxy://127.0.0.1:4433#6c6c3c527d1625c332f98a2a2c0142f2ef9218105e7bbc30b11731e9fe7614b8",
+  "host": "127.0.0.1",
+  "port": 4433,
+  "fingerprint": "6c6c3c527d1625c332f98a2a2c0142f2ef9218105e7bbc30b11731e9fe7614b8",
+  "alpn": "galaxy-together/1",
+  "protocol": 1,
+  "build": 766861,
+  "server_name": "Galaxy Together Server",
+  "max_members_per_room": 8,
+  "create_key_required": false,
+  "generated_certificate": true,
+  "bound_addr": "127.0.0.1:4433"
+}

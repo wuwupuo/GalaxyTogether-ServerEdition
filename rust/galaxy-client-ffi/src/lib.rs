@@ -31,7 +31,9 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
-use client_lib::{ClientError, ConnectTarget, GalaxyClient as LibClient, RefreshResult, StatsCounters};
+use client_lib::{
+    ClientError, ConnectTarget, GalaxyClient as LibClient, RefreshResult, StatsCounters,
+};
 use galaxy_proto::{ErrorCode, RoomInfo, SeatCode, MAX_RELAY_DECOMPRESSED};
 use serde::Deserialize;
 
@@ -47,7 +49,6 @@ const ERR_BUFFER: c_int = -8;
 const ERR_TOO_LARGE: c_int = -9;
 const ERR_CLOSED: c_int = -10;
 const ERR_INTERNAL: c_int = -99;
-
 
 /// Opaque handle exposed to C.
 pub struct GalaxyClient {
@@ -89,9 +90,10 @@ fn map_error(err: &ClientError) -> c_int {
         ClientError::InvalidArgument(_) => ERR_ARG,
         ClientError::NotConnected => ERR_NOT_CONNECTED,
         ClientError::Timeout => ERR_TIMEOUT,
-        ClientError::PinMismatch | ClientError::Protocol(_) | ClientError::Transport(_) | ClientError::Compression(_) => {
-            ERR_NETWORK
-        }
+        ClientError::PinMismatch
+        | ClientError::Protocol(_)
+        | ClientError::Transport(_)
+        | ClientError::Compression(_) => ERR_NETWORK,
         ClientError::Server { code, .. } => match code {
             ErrorCode::ProtocolMismatch => ERR_NETWORK,
             ErrorCode::NotInRoom => ERR_NOT_IN_ROOM,
@@ -146,7 +148,12 @@ unsafe fn as_bytes<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
 /// Write a NUL-terminated output string.
 /// Success: `*out_len = s.len()` (excluding NUL). Too small: returns -8 and
 /// sets `*out_len = s.len()+1` (required capacity).
-fn write_str_output(s: &str, buf: *mut c_char, cap: usize, out_len: *mut usize) -> Result<(), c_int> {
+fn write_str_output(
+    s: &str,
+    buf: *mut c_char,
+    cap: usize,
+    out_len: *mut usize,
+) -> Result<(), c_int> {
     let required = s.len() + 1;
     let fits = !buf.is_null() && cap >= required;
     if fits {
@@ -171,7 +178,13 @@ fn write_str_output(s: &str, buf: *mut c_char, cap: usize, out_len: *mut usize) 
     }
 }
 
-fn emit_json(h: &GalaxyClient, json: &str, buf: *mut c_char, cap: usize, out_len: *mut usize) -> c_int {
+fn emit_json(
+    h: &GalaxyClient,
+    json: &str,
+    buf: *mut c_char,
+    cap: usize,
+    out_len: *mut usize,
+) -> c_int {
     match write_str_output(json, buf, cap, out_len) {
         Ok(()) => 0,
         Err(code) => {
@@ -240,7 +253,8 @@ struct SeatJson {
 }
 
 fn parse_seats_json(text: &str) -> Result<Vec<SeatCode>, String> {
-    let parsed: SeatsJson = serde_json::from_str(text).map_err(|e| format!("invalid seats_json: {e}"))?;
+    let parsed: SeatsJson =
+        serde_json::from_str(text).map_err(|e| format!("invalid seats_json: {e}"))?;
     Ok(parsed
         .seats
         .into_iter()
@@ -345,10 +359,15 @@ pub extern "C" fn galaxy_client_connect(
             Err(e) => return h.fail(&e),
         };
         let _serial = lock(&h.control_lock);
-        let result = h.runtime.block_on(LibClient::connect(target, &nickname, timeout));
+        let result = h
+            .runtime
+            .block_on(LibClient::connect(target, &nickname, timeout));
         match result {
             Ok(client) => {
-                let (address, fingerprint) = (client.address().unwrap_or_default(), client.fingerprint().unwrap_or_default());
+                let (address, fingerprint) = (
+                    client.address().unwrap_or_default(),
+                    client.fingerprint().unwrap_or_default(),
+                );
                 let Some(hello) = client.server_hello() else {
                     client.disconnect();
                     h.set_error("internal error: connect succeeded without Hello data");
@@ -436,9 +455,13 @@ pub extern "C" fn galaxy_client_create_room(
             h.set_error("not connected");
             return ERR_NOT_CONNECTED;
         };
-        let result = h
-            .runtime
-            .block_on(client.create_room(&name, &password, max_players, &access_key, timeout));
+        let result = h.runtime.block_on(client.create_room(
+            &name,
+            &password,
+            max_players,
+            &access_key,
+            timeout,
+        ));
         match result {
             Ok(room) => emit_json(h, &room_json(&room), out_json, cap, out_len),
             Err(e) => {
@@ -481,7 +504,9 @@ pub extern "C" fn galaxy_client_join_room(
             h.set_error("not connected");
             return ERR_NOT_CONNECTED;
         };
-        let result = h.runtime.block_on(client.join_room(&code, &password, timeout));
+        let result = h
+            .runtime
+            .block_on(client.join_room(&code, &password, timeout));
         match result {
             Ok(room) => emit_json(h, &room_json(&room), out_json, cap, out_len),
             Err(e) => {
@@ -676,7 +701,12 @@ pub extern "C" fn galaxy_client_request(
         };
         let dest = match dest_ip.trim().parse::<Ipv4Addr>() {
             Ok(ip) => ip,
-            Err(_) => return invalid(h, format!("dest_ip '{dest_ip}' is not a valid IPv4 address")),
+            Err(_) => {
+                return invalid(
+                    h,
+                    format!("dest_ip '{dest_ip}' is not a valid IPv4 address"),
+                )
+            }
         };
         if !(1..=65535).contains(&port) {
             return invalid(h, "port must be in 1..=65535");
@@ -690,7 +720,10 @@ pub extern "C" fn galaxy_client_request(
             return ERR_NOT_CONNECTED;
         };
         let payload = unsafe { as_bytes(data, len) };
-        match h.runtime.block_on(client.request(dest, port as u16, payload, timeout)) {
+        match h
+            .runtime
+            .block_on(client.request(dest, port as u16, payload, timeout))
+        {
             Ok(raw) => {
                 let n = raw.len();
                 let ptr = alloc_output_bytes(raw);
@@ -733,7 +766,10 @@ pub extern "C" fn galaxy_client_poll_request(
             return ERR_ARG;
         };
         if out_id.is_null() || out_source_ip.is_null() || out_port.is_null() || out_len.is_null() {
-            return invalid(h, "out_id, out_source_ip, out_port and out_len are required");
+            return invalid(
+                h,
+                "out_id, out_source_ip, out_port and out_len are required",
+            );
         }
         unsafe {
             *out_id = 0;
@@ -757,7 +793,9 @@ pub extern "C" fn galaxy_client_poll_request(
         let ip_text = preview.source_ip.to_string();
         let ip_required = ip_text.len() + 1;
         if out_source_ip.is_null() || ip_cap < ip_required {
-            h.set_error(format!("source IP buffer too small: need {ip_required} bytes"));
+            h.set_error(format!(
+                "source IP buffer too small: need {ip_required} bytes"
+            ));
             return ERR_BUFFER;
         }
         if (preview.len > 0 && out_data.is_null()) || data_cap < preview.len {
@@ -786,7 +824,11 @@ pub extern "C" fn galaxy_client_poll_request(
             return ERR_BUFFER;
         }
         unsafe {
-            std::ptr::copy_nonoverlapping(ip_text.as_ptr(), out_source_ip as *mut u8, ip_text.len());
+            std::ptr::copy_nonoverlapping(
+                ip_text.as_ptr(),
+                out_source_ip as *mut u8,
+                ip_text.len(),
+            );
             *out_source_ip.add(ip_text.len()) = 0;
             if data_len > 0 {
                 std::ptr::copy_nonoverlapping(req.data.as_ptr(), out_data, data_len);
@@ -858,7 +900,11 @@ pub extern "C" fn galaxy_client_stats(
 }
 
 #[no_mangle]
-pub extern "C" fn galaxy_client_last_error(c: *mut GalaxyClient, buf: *mut c_char, cap: usize) -> usize {
+pub extern "C" fn galaxy_client_last_error(
+    c: *mut GalaxyClient,
+    buf: *mut c_char,
+    cap: usize,
+) -> usize {
     guard(0usize, || {
         let Some(h) = (unsafe { c.as_ref() }) else {
             return 0;
@@ -917,7 +963,10 @@ mod tests {
             ),
             ERR_ARG
         );
-        assert_eq!(galaxy_client_last_error(ptr::null_mut(), out.as_mut_ptr(), out.len()), 0);
+        assert_eq!(
+            galaxy_client_last_error(ptr::null_mut(), out.as_mut_ptr(), out.len()),
+            0
+        );
         galaxy_client_free(ptr::null_mut());
         galaxy_client_free_bytes(ptr::null_mut(), 0);
     }
@@ -930,7 +979,10 @@ mod tests {
         let mut len = 0usize;
 
         // stats before connect
-        assert_eq!(galaxy_client_stats(h, out.as_mut_ptr(), out.len(), &mut len), 0);
+        assert_eq!(
+            galaxy_client_stats(h, out.as_mut_ptr(), out.len(), &mut len),
+            0
+        );
         assert!(len > 0);
         let json: serde_json::Value = serde_json::from_str(&take_json(&out[..len + 1])).unwrap();
         assert_eq!(json["connected"], false);
@@ -938,12 +990,21 @@ mod tests {
         assert_eq!(json["raw_bytes_sent"], 0);
 
         // refresh before connect => disconnected JSON, not an error
-        assert_eq!(galaxy_client_refresh(h, 1000, out.as_mut_ptr(), out.len(), &mut len), 0);
+        assert_eq!(
+            galaxy_client_refresh(h, 1000, out.as_mut_ptr(), out.len(), &mut len),
+            0
+        );
         let json: serde_json::Value = serde_json::from_str(&take_json(&out[..len + 1])).unwrap();
-        assert_eq!(json, serde_json::json!({"connected": false, "in_room": false}));
+        assert_eq!(
+            json,
+            serde_json::json!({"connected": false, "in_room": false})
+        );
 
         // operations that need a connection fail with -2
-        assert_eq!(galaxy_client_list_rooms(h, 1000, out.as_mut_ptr(), out.len(), &mut len), ERR_NOT_CONNECTED);
+        assert_eq!(
+            galaxy_client_list_rooms(h, 1000, out.as_mut_ptr(), out.len(), &mut len),
+            ERR_NOT_CONNECTED
+        );
         assert_eq!(
             galaxy_client_create_room(
                 h,
@@ -989,7 +1050,10 @@ mod tests {
             ),
             ERR_NOT_CONNECTED
         );
-        assert_eq!(galaxy_client_respond(h, 1, b"x".as_ptr(), 1), ERR_NOT_CONNECTED);
+        assert_eq!(
+            galaxy_client_respond(h, 1, b"x".as_ptr(), 1),
+            ERR_NOT_CONNECTED
+        );
         assert_eq!(galaxy_client_disconnect(h), 0);
         galaxy_client_free(h);
     }
@@ -1034,7 +1098,8 @@ mod tests {
         let rc = galaxy_client_connect(
             h,
             b"127.0.0.1:4433\0".as_ptr() as *const c_char,
-            b"0000000000000000000000000000000000000000000000000000000000000000\0".as_ptr() as *const c_char,
+            b"0000000000000000000000000000000000000000000000000000000000000000\0".as_ptr()
+                as *const c_char,
             ptr::null(),
             0,
             out.as_mut_ptr(),
@@ -1044,7 +1109,10 @@ mod tests {
         assert_eq!(rc, ERR_ARG);
 
         // refresh with bad timeout
-        assert_eq!(galaxy_client_refresh(h, -5, out.as_mut_ptr(), out.len(), &mut len), ERR_ARG);
+        assert_eq!(
+            galaxy_client_refresh(h, -5, out.as_mut_ptr(), out.len(), &mut len),
+            ERR_ARG
+        );
 
         // request invalid dest ip
         let mut d: *mut u8 = ptr::null_mut();
@@ -1077,7 +1145,10 @@ mod tests {
             ERR_TOO_LARGE
         );
         // respond with oversized len
-        assert_eq!(galaxy_client_respond(h, 1, b"x".as_ptr(), MAX_RELAY_DECOMPRESSED + 1), ERR_TOO_LARGE);
+        assert_eq!(
+            galaxy_client_respond(h, 1, b"x".as_ptr(), MAX_RELAY_DECOMPRESSED + 1),
+            ERR_TOO_LARGE
+        );
         // publish_seats with bad JSON => -1
         assert_eq!(
             galaxy_client_publish_seats(
@@ -1137,8 +1208,22 @@ mod tests {
 
     #[test]
     fn seats_json_parsing() {
-        let seats = parse_seats_json(r#"{"seats":[{"seat":2,"code":"2-abc"},{"seat":3,"code":"3-def"}]}"#).unwrap();
-        assert_eq!(seats, vec![SeatCode { seat: 2, code: "2-abc".into() }, SeatCode { seat: 3, code: "3-def".into() }]);
+        let seats =
+            parse_seats_json(r#"{"seats":[{"seat":2,"code":"2-abc"},{"seat":3,"code":"3-def"}]}"#)
+                .unwrap();
+        assert_eq!(
+            seats,
+            vec![
+                SeatCode {
+                    seat: 2,
+                    code: "2-abc".into()
+                },
+                SeatCode {
+                    seat: 3,
+                    code: "3-def".into()
+                }
+            ]
+        );
         assert!(parse_seats_json(r#"{"seats":[]}"#).unwrap().is_empty());
         assert!(parse_seats_json(r#"{"seats":[{"seat":300,"code":"x"}]}"#).is_err());
         assert!(parse_seats_json(r#"{"seat":2}"#).is_err());
@@ -1159,7 +1244,10 @@ mod tests {
         // Buffer of 0 / NULL only reports the length.
         assert_eq!(galaxy_client_last_error(h, ptr::null_mut(), 0), full_len);
         let mut big = [0 as c_char; 64];
-        assert_eq!(galaxy_client_last_error(h, big.as_mut_ptr(), big.len()), full_len);
+        assert_eq!(
+            galaxy_client_last_error(h, big.as_mut_ptr(), big.len()),
+            full_len
+        );
         assert_eq!(take_json(&big), "héllo wörld");
         galaxy_client_free(h);
     }
@@ -1172,13 +1260,55 @@ mod tests {
         assert_eq!(map_error(&ClientError::PinMismatch), -4);
         assert_eq!(map_error(&ClientError::Transport("x".into())), -4);
         assert_eq!(map_error(&ClientError::Protocol("x".into())), -4);
-        assert_eq!(map_error(&ClientError::Server { code: ErrorCode::Unauthorized, message: "x".into() }), -5);
-        assert_eq!(map_error(&ClientError::Server { code: ErrorCode::InvalidCredentials, message: "x".into() }), -5);
-        assert_eq!(map_error(&ClientError::Server { code: ErrorCode::Full, message: "x".into() }), -5);
-        assert_eq!(map_error(&ClientError::Server { code: ErrorCode::NotInRoom, message: "x".into() }), -6);
-        assert_eq!(map_error(&ClientError::Server { code: ErrorCode::RateLimited, message: "x".into() }), -7);
-        assert_eq!(map_error(&ClientError::Server { code: ErrorCode::Busy, message: "x".into() }), -7);
-        assert_eq!(map_error(&ClientError::Server { code: ErrorCode::ProtocolMismatch, message: "x".into() }), -4);
+        assert_eq!(
+            map_error(&ClientError::Server {
+                code: ErrorCode::Unauthorized,
+                message: "x".into()
+            }),
+            -5
+        );
+        assert_eq!(
+            map_error(&ClientError::Server {
+                code: ErrorCode::InvalidCredentials,
+                message: "x".into()
+            }),
+            -5
+        );
+        assert_eq!(
+            map_error(&ClientError::Server {
+                code: ErrorCode::Full,
+                message: "x".into()
+            }),
+            -5
+        );
+        assert_eq!(
+            map_error(&ClientError::Server {
+                code: ErrorCode::NotInRoom,
+                message: "x".into()
+            }),
+            -6
+        );
+        assert_eq!(
+            map_error(&ClientError::Server {
+                code: ErrorCode::RateLimited,
+                message: "x".into()
+            }),
+            -7
+        );
+        assert_eq!(
+            map_error(&ClientError::Server {
+                code: ErrorCode::Busy,
+                message: "x".into()
+            }),
+            -7
+        );
+        assert_eq!(
+            map_error(&ClientError::Server {
+                code: ErrorCode::ProtocolMismatch,
+                message: "x".into()
+            }),
+            -4
+        );
         assert_eq!(map_error(&ClientError::RelayRejected("x".into())), -5);
         assert_eq!(map_error(&ClientError::PayloadTooLarge("x".into())), -9);
         assert_eq!(map_error(&ClientError::Closed), -10);

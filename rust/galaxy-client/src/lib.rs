@@ -28,10 +28,12 @@ use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuar
 use std::time::Duration;
 
 use galaxy_proto::{
-    decode_control_response_body, encode_control_request, encode_relay_request, encode_relay_response, normalize_room_code,
-    sanitize_nickname, ClientMsg, ErrorCode, RelayResponse, RoomInfo, RoomListing, SeatCode, ServerMsg, ALPN, GAME_BUILD,
-    KIND_CONTROL_RESPONSE, KIND_RELAY_INBOUND, KIND_RELAY_RESPONSE, MAX_CONTROL_RESPONSE_BODY, MAX_FRAME_TOTAL_LEN,
-    RELAY_FLAG_ZSTD, RELAY_STATUS_ERROR, RELAY_STATUS_OK, RELAY_STATUS_UNAVAILABLE, PROTOCOL_VERSION,
+    decode_control_response_body, encode_control_request, encode_relay_request,
+    encode_relay_response, normalize_room_code, sanitize_nickname, ClientMsg, ErrorCode,
+    RelayResponse, RoomInfo, RoomListing, SeatCode, ServerMsg, ALPN, GAME_BUILD,
+    KIND_CONTROL_RESPONSE, KIND_RELAY_INBOUND, KIND_RELAY_RESPONSE, MAX_CONTROL_RESPONSE_BODY,
+    MAX_FRAME_TOTAL_LEN, PROTOCOL_VERSION, RELAY_FLAG_ZSTD, RELAY_STATUS_ERROR, RELAY_STATUS_OK,
+    RELAY_STATUS_UNAVAILABLE,
 };
 use quinn::{Connection, Endpoint, RecvStream, SendStream};
 use tokio::sync::oneshot;
@@ -80,7 +82,9 @@ impl ConnectTarget {
     pub fn parse(address: &str, fingerprint_override: &str) -> Result<Self, ClientError> {
         let raw = address.trim();
         if raw.is_empty() {
-            return Err(ClientError::InvalidArgument("address must not be empty".into()));
+            return Err(ClientError::InvalidArgument(
+                "address must not be empty".into(),
+            ));
         }
         // Strip an optional galaxy:// scheme (case-insensitive).
         let rest = if raw.len() >= 9 && raw[..9].eq_ignore_ascii_case("galaxy://") {
@@ -103,7 +107,8 @@ impl ConnectTarget {
             percent_decode(frag.trim())
         } else {
             return Err(ClientError::InvalidArgument(
-                "fingerprint is required (pass it as a parameter or after '#' in the address)".into(),
+                "fingerprint is required (pass it as a parameter or after '#' in the address)"
+                    .into(),
             ));
         };
         let fingerprint = parse_fingerprint(&fp_text)?;
@@ -166,7 +171,9 @@ fn parse_host_port(hostport: &str) -> Result<(String, u16), ClientError> {
         } else if let Some(p) = after.strip_prefix(':') {
             parse_port(p)?
         } else {
-            return Err(ClientError::InvalidArgument("unexpected text after ']' in address".into()));
+            return Err(ClientError::InvalidArgument(
+                "unexpected text after ']' in address".into(),
+            ));
         };
         Ok((host.to_string(), port))
     } else {
@@ -195,7 +202,9 @@ fn parse_port(p: &str) -> Result<u16, ClientError> {
         .parse()
         .map_err(|_| ClientError::InvalidArgument(format!("invalid port '{p}'")))?;
     if port == 0 {
-        return Err(ClientError::InvalidArgument("port must be in 1..=65535".into()));
+        return Err(ClientError::InvalidArgument(
+            "port must be in 1..=65535".into(),
+        ));
     }
     Ok(port)
 }
@@ -221,7 +230,8 @@ pub fn parse_fingerprint(text: &str) -> Result<[u8; 32], ClientError> {
             cleaned.len()
         )));
     }
-    let bytes = hex::decode(&cleaned).map_err(|_| ClientError::InvalidArgument("fingerprint is not valid hex".into()))?;
+    let bytes = hex::decode(&cleaned)
+        .map_err(|_| ClientError::InvalidArgument("fingerprint is not valid hex".into()))?;
     let mut out = [0u8; 32];
     out.copy_from_slice(&bytes);
     Ok(out)
@@ -246,7 +256,10 @@ pub struct ServerHello {
 #[derive(Debug, Clone)]
 pub enum RefreshResult {
     Disconnected,
-    Connected { in_room: bool, room: Option<RoomInfo> },
+    Connected {
+        in_room: bool,
+        room: Option<RoomInfo>,
+    },
 }
 
 /// Preview of the oldest queued inbound relay request (does not dequeue it).
@@ -319,9 +332,15 @@ impl std::fmt::Debug for GalaxyClient {
 impl GalaxyClient {
     /// Connect, pin the server certificate, perform the QUIC handshake and
     /// complete the Hello RPC, all within `timeout`.
-    pub async fn connect(target: ConnectTarget, nickname: &str, timeout: Duration) -> Result<Self, ClientError> {
+    pub async fn connect(
+        target: ConnectTarget,
+        nickname: &str,
+        timeout: Duration,
+    ) -> Result<Self, ClientError> {
         if timeout.is_zero() {
-            return Err(ClientError::InvalidArgument("timeout must be positive".into()));
+            return Err(ClientError::InvalidArgument(
+                "timeout must be positive".into(),
+            ));
         }
         let nickname = sanitize_nickname(nickname);
         let (quic_config, pin_mismatch) = build_client_config(target.fingerprint)?;
@@ -338,17 +357,22 @@ impl GalaxyClient {
                 let endpoint = match Endpoint::client(bind) {
                     Ok(e) => e,
                     Err(e) => {
-                        last_error = Some(ClientError::Transport(format!("could not create UDP socket: {e}")));
+                        last_error = Some(ClientError::Transport(format!(
+                            "could not create UDP socket: {e}"
+                        )));
                         continue;
                     }
                 };
-                let connecting = match endpoint.connect_with(quic_config.clone(), addr, SNI_SERVER_NAME) {
-                    Ok(c) => c,
-                    Err(e) => {
-                        last_error = Some(ClientError::Transport(format!("could not start QUIC connection to {addr}: {e}")));
-                        continue;
-                    }
-                };
+                let connecting =
+                    match endpoint.connect_with(quic_config.clone(), addr, SNI_SERVER_NAME) {
+                        Ok(c) => c,
+                        Err(e) => {
+                            last_error = Some(ClientError::Transport(format!(
+                                "could not start QUIC connection to {addr}: {e}"
+                            )));
+                            continue;
+                        }
+                    };
                 let conn = match connecting.await {
                     Ok(c) => c,
                     Err(e) => {
@@ -375,7 +399,9 @@ impl GalaxyClient {
                         }
                         Err(_) => {
                             conn.close(quinn::VarInt::from_u32(0), b"handshake data");
-                            return Err(ClientError::Protocol("unexpected TLS handshake data type".into()));
+                            return Err(ClientError::Protocol(
+                                "unexpected TLS handshake data type".into(),
+                            ));
                         }
                     },
                     None => {
@@ -446,12 +472,15 @@ impl GalaxyClient {
                     pending: Mutex::new(HashMap::new()),
                     next_id: AtomicU64::new(1),
                 });
-                let client = GalaxyClient { inner: inner.clone() };
+                let client = GalaxyClient {
+                    inner: inner.clone(),
+                };
                 tokio::spawn(close_watcher(inner.clone(), conn.clone()));
                 tokio::spawn(incoming_loop(inner, conn));
                 return Ok(client);
             }
-            Err(last_error.unwrap_or_else(|| ClientError::Transport("no usable address resolved".into())))
+            Err(last_error
+                .unwrap_or_else(|| ClientError::Transport("no usable address resolved".into())))
         };
 
         match tokio::time::timeout(timeout, attempt).await {
@@ -483,7 +512,11 @@ impl GalaxyClient {
     /// True while the QUIC connection is open.
     pub fn is_connected(&self) -> bool {
         let s = read(&self.inner.state);
-        s.connected && s.conn.as_ref().map(|c| c.close_reason().is_none()).unwrap_or(false)
+        s.connected
+            && s.conn
+                .as_ref()
+                .map(|c| c.close_reason().is_none())
+                .unwrap_or(false)
     }
 
     pub fn in_room(&self) -> bool {
@@ -513,9 +546,12 @@ impl GalaxyClient {
     pub fn stats(&self) -> ClientStats {
         let incoming_queue = self.incoming_len();
         let pending_responses = self.pending_len();
-        self.inner
-            .stats
-            .snapshot(self.is_connected(), self.in_room(), incoming_queue, pending_responses)
+        self.inner.stats.snapshot(
+            self.is_connected(),
+            self.in_room(),
+            incoming_queue,
+            pending_responses,
+        )
     }
 
     pub fn incoming_len(&self) -> usize {
@@ -530,13 +566,23 @@ impl GalaxyClient {
 
     async fn rpc(&self, msg: ClientMsg, timeout: Duration) -> Result<ServerMsg, ClientError> {
         if timeout.is_zero() {
-            return Err(ClientError::InvalidArgument("timeout must be positive".into()));
+            return Err(ClientError::InvalidArgument(
+                "timeout must be positive".into(),
+            ));
         }
         let conn = self.require_conn()?;
-        self.inner.stats.control_rpcs.fetch_add(1, Ordering::Relaxed);
-        let result = rpc_on(&conn, &msg, timeout).await.map_err(|e| refine_closed(&conn, e));
+        self.inner
+            .stats
+            .control_rpcs
+            .fetch_add(1, Ordering::Relaxed);
+        let result = rpc_on(&conn, &msg, timeout)
+            .await
+            .map_err(|e| refine_closed(&conn, e));
         if result.is_err() {
-            self.inner.stats.control_rpc_errors.fetch_add(1, Ordering::Relaxed);
+            self.inner
+                .stats
+                .control_rpc_errors
+                .fetch_add(1, Ordering::Relaxed);
         }
         result
     }
@@ -593,7 +639,12 @@ impl GalaxyClient {
 
     /// Join a room by code (case-insensitive) and password. The server assigns
     /// the lowest free seat and returns its seat code in the RoomInfo.
-    pub async fn join_room(&self, code: &str, password: &str, timeout: Duration) -> Result<RoomInfo, ClientError> {
+    pub async fn join_room(
+        &self,
+        code: &str,
+        password: &str,
+        timeout: Duration,
+    ) -> Result<RoomInfo, ClientError> {
         let msg = ClientMsg::JoinRoom {
             protocol: PROTOCOL_VERSION,
             build: GAME_BUILD,
@@ -629,7 +680,11 @@ impl GalaxyClient {
     }
 
     /// Host only: publish the complete seat -> seat-code map.
-    pub async fn publish_seats(&self, seats: &[SeatCode], timeout: Duration) -> Result<RoomInfo, ClientError> {
+    pub async fn publish_seats(
+        &self,
+        seats: &[SeatCode],
+        timeout: Duration,
+    ) -> Result<RoomInfo, ClientError> {
         let msg = ClientMsg::PublishSeats {
             protocol: PROTOCOL_VERSION,
             build: GAME_BUILD,
@@ -720,7 +775,9 @@ impl GalaxyClient {
     pub async fn refresh(&self, timeout: Duration) -> Result<RefreshResult, ClientError> {
         match self.require_conn() {
             Ok(_) => {}
-            Err(ClientError::NotConnected) | Err(ClientError::Closed) => return Ok(RefreshResult::Disconnected),
+            Err(ClientError::NotConnected) | Err(ClientError::Closed) => {
+                return Ok(RefreshResult::Disconnected)
+            }
             Err(e) => return Err(e),
         }
         let msg = ClientMsg::RoomStatus {
@@ -750,7 +807,9 @@ impl GalaxyClient {
                 "unexpected response to RoomStatus: {}",
                 server_msg_name(&other)
             ))),
-            Err(ClientError::NotConnected) | Err(ClientError::Closed) => Ok(RefreshResult::Disconnected),
+            Err(ClientError::NotConnected) | Err(ClientError::Closed) => {
+                Ok(RefreshResult::Disconnected)
+            }
             Err(e) => Err(e),
         }
     }
@@ -768,17 +827,24 @@ impl GalaxyClient {
         timeout: Duration,
     ) -> Result<Vec<u8>, ClientError> {
         if timeout.is_zero() {
-            return Err(ClientError::InvalidArgument("timeout must be positive".into()));
+            return Err(ClientError::InvalidArgument(
+                "timeout must be positive".into(),
+            ));
         }
         if dest_port == 0 {
-            return Err(ClientError::InvalidArgument("dest port must be in 1..=65535".into()));
+            return Err(ClientError::InvalidArgument(
+                "dest port must be in 1..=65535".into(),
+            ));
         }
         let conn = self.require_conn()?;
         let prepared = match prepare_payload(data) {
             Ok(p) => p,
             Err(e) => {
                 if matches!(e, ClientError::PayloadTooLarge(_)) {
-                    self.inner.stats.payloads_rejected.fetch_add(1, Ordering::Relaxed);
+                    self.inner
+                        .stats
+                        .payloads_rejected
+                        .fetch_add(1, Ordering::Relaxed);
                 }
                 return Err(e);
             }
@@ -790,12 +856,20 @@ impl GalaxyClient {
 
         let fut = async {
             let (mut send, mut recv) = conn.open_bi().await.map_err(|e| map_conn_err(&conn, e))?;
-            send.write_all(&frame).await.map_err(|e| map_stream_err(&conn, e))?;
+            send.write_all(&frame)
+                .await
+                .map_err(|e| map_stream_err(&conn, e))?;
             send.finish().map_err(|e| map_stream_err(&conn, e))?;
             stats.requests_sent.fetch_add(1, Ordering::Relaxed);
-            stats.add_raw_sent(prepared.raw_len as u64, prepared.wire.len() as u64, compressed);
+            stats.add_raw_sent(
+                prepared.raw_len as u64,
+                prepared.wire.len() as u64,
+                compressed,
+            );
 
-            let (kind, body) = read_frame(&mut recv).await.map_err(|e| refine_closed(&conn, e))?;
+            let (kind, body) = read_frame(&mut recv)
+                .await
+                .map_err(|e| refine_closed(&conn, e))?;
             if kind != KIND_RELAY_RESPONSE {
                 return Err(ClientError::Protocol(format!(
                     "unexpected frame kind 0x{kind:02x} on relay request stream"
@@ -808,20 +882,34 @@ impl GalaxyClient {
                 RELAY_STATUS_OK => {
                     let wire_len = resp.payload.len();
                     let raw = restore_payload(&resp.payload, resp.flags)?;
-                    stats.add_raw_received(raw.len() as u64, wire_len as u64, resp.flags & RELAY_FLAG_ZSTD != 0);
+                    stats.add_raw_received(
+                        raw.len() as u64,
+                        wire_len as u64,
+                        resp.flags & RELAY_FLAG_ZSTD != 0,
+                    );
                     Ok(raw)
                 }
                 RELAY_STATUS_ERROR => {
                     let message = String::from_utf8_lossy(&resp.payload).into_owned();
-                    stats.add_raw_received(resp.payload.len() as u64, resp.payload.len() as u64, false);
+                    stats.add_raw_received(
+                        resp.payload.len() as u64,
+                        resp.payload.len() as u64,
+                        false,
+                    );
                     Err(ClientError::RelayRejected(message))
                 }
                 RELAY_STATUS_UNAVAILABLE => {
                     let message = String::from_utf8_lossy(&resp.payload).into_owned();
-                    stats.add_raw_received(resp.payload.len() as u64, resp.payload.len() as u64, false);
+                    stats.add_raw_received(
+                        resp.payload.len() as u64,
+                        resp.payload.len() as u64,
+                        false,
+                    );
                     Err(ClientError::RelayUnavailable(message))
                 }
-                other => Err(ClientError::Protocol(format!("invalid relay status {other}"))),
+                other => Err(ClientError::Protocol(format!(
+                    "invalid relay status {other}"
+                ))),
             }
         };
         match tokio::time::timeout(timeout, fut).await {
@@ -873,12 +961,17 @@ impl GalaxyClient {
             Ok(p) => p,
             Err(e) => {
                 if matches!(e, ClientError::PayloadTooLarge(_)) {
-                    self.inner.stats.payloads_rejected.fetch_add(1, Ordering::Relaxed);
+                    self.inner
+                        .stats
+                        .payloads_rejected
+                        .fetch_add(1, Ordering::Relaxed);
                 }
                 return Err(e);
             }
         };
-        let responder = lock(&self.inner.pending).remove(&id).ok_or(ClientError::RelayNotFound)?;
+        let responder = lock(&self.inner.pending)
+            .remove(&id)
+            .ok_or(ClientError::RelayNotFound)?;
         responder
             .send(PreparedResponse {
                 flags: prepared.flags,
@@ -896,7 +989,9 @@ impl GalaxyClient {
 async fn resolve_target(target: &ConnectTarget) -> Result<Vec<SocketAddr>, ClientError> {
     let iter = tokio::net::lookup_host((target.host.as_str(), target.port))
         .await
-        .map_err(|e| ClientError::Transport(format!("DNS lookup failed for {}: {e}", target.host)))?;
+        .map_err(|e| {
+            ClientError::Transport(format!("DNS lookup failed for {}: {e}", target.host))
+        })?;
     let mut addrs: Vec<SocketAddr> = iter.collect();
     if addrs.is_empty() {
         return Err(ClientError::Transport(format!(
@@ -929,7 +1024,9 @@ fn map_stream_err(conn: &Connection, e: impl std::fmt::Display) -> ClientError {
 
 fn refine_closed(conn: &Connection, err: ClientError) -> ClientError {
     match err {
-        ClientError::Transport(_) | ClientError::Timeout if conn.close_reason().is_some() => ClientError::Closed,
+        ClientError::Transport(_) | ClientError::Timeout if conn.close_reason().is_some() => {
+            ClientError::Closed
+        }
         other => other,
     }
 }
@@ -941,7 +1038,9 @@ async fn read_frame(recv: &mut RecvStream) -> Result<(u8, Vec<u8>), ClientError>
         .map_err(|e| ClientError::Transport(format!("could not read frame length: {e}")))?;
     let total = u32::from_le_bytes(len_buf) as usize;
     if total == 0 || total > MAX_FRAME_TOTAL_LEN {
-        return Err(ClientError::Protocol(format!("invalid frame length prefix {total}")));
+        return Err(ClientError::Protocol(format!(
+            "invalid frame length prefix {total}"
+        )));
     }
     let mut kind = [0u8; 1];
     recv.read_exact(&mut kind)
@@ -956,22 +1055,34 @@ async fn read_frame(recv: &mut RecvStream) -> Result<(u8, Vec<u8>), ClientError>
     Ok((kind[0], body))
 }
 
-async fn rpc_on(conn: &Connection, msg: &ClientMsg, timeout: Duration) -> Result<ServerMsg, ClientError> {
-    let frame = encode_control_request(msg).map_err(|e| ClientError::Protocol(format!("could not encode control request: {e}")))?;
+async fn rpc_on(
+    conn: &Connection,
+    msg: &ClientMsg,
+    timeout: Duration,
+) -> Result<ServerMsg, ClientError> {
+    let frame = encode_control_request(msg)
+        .map_err(|e| ClientError::Protocol(format!("could not encode control request: {e}")))?;
     let fut = async {
         let (mut send, mut recv) = conn.open_bi().await.map_err(|e| map_conn_err(conn, e))?;
-        send.write_all(&frame).await.map_err(|e| map_stream_err(conn, e))?;
+        send.write_all(&frame)
+            .await
+            .map_err(|e| map_stream_err(conn, e))?;
         send.finish().map_err(|e| map_stream_err(conn, e))?;
-        let (kind, body) = read_frame(&mut recv).await.map_err(|e| refine_closed(conn, e))?;
+        let (kind, body) = read_frame(&mut recv)
+            .await
+            .map_err(|e| refine_closed(conn, e))?;
         if kind != KIND_CONTROL_RESPONSE {
             return Err(ClientError::Protocol(format!(
                 "unexpected frame kind 0x{kind:02x} on control stream"
             )));
         }
         if body.len() > MAX_CONTROL_RESPONSE_BODY {
-            return Err(ClientError::Protocol("control response exceeds 64 KiB".into()));
+            return Err(ClientError::Protocol(
+                "control response exceeds 64 KiB".into(),
+            ));
         }
-        decode_control_response_body(&body).map_err(|e| ClientError::Protocol(format!("invalid control response: {e}")))
+        decode_control_response_body(&body)
+            .map_err(|e| ClientError::Protocol(format!("invalid control response: {e}")))
     };
     match tokio::time::timeout(timeout, fut).await {
         Ok(r) => r,
@@ -995,7 +1106,10 @@ async fn close_watcher(inner: Arc<Inner>, conn: Connection) {
     // Only tear down state if this is still the active connection.
     let is_current = {
         let s = read(&inner.state);
-        s.conn.as_ref().map(|c| c.stable_id() == conn.stable_id()).unwrap_or(false)
+        s.conn
+            .as_ref()
+            .map(|c| c.stable_id() == conn.stable_id())
+            .unwrap_or(false)
     };
     if is_current {
         clear_session(&inner);
@@ -1025,7 +1139,12 @@ async fn write_auto_error(send: &mut SendStream, message: &str) {
     }
 }
 
-async fn handle_incoming_stream(inner: Arc<Inner>, _conn: Connection, mut send: SendStream, mut recv: RecvStream) {
+async fn handle_incoming_stream(
+    inner: Arc<Inner>,
+    _conn: Connection,
+    mut send: SendStream,
+    mut recv: RecvStream,
+) {
     // The server writes the whole inbound frame immediately and then waits for
     // our response. Bound the read so a stuck peer cannot pin the task forever.
     let frame = match tokio::time::timeout(Duration::from_secs(30), read_frame(&mut recv)).await {
@@ -1056,7 +1175,10 @@ async fn handle_incoming_stream(inner: Arc<Inner>, _conn: Connection, mut send: 
     };
     let compressed = inbound.flags & RELAY_FLAG_ZSTD != 0;
     let wire_len = inbound.payload.len();
-    inner.stats.requests_received.fetch_add(1, Ordering::Relaxed);
+    inner
+        .stats
+        .requests_received
+        .fetch_add(1, Ordering::Relaxed);
     inner
         .stats
         .add_raw_received(raw.len() as u64, wire_len as u64, compressed);
@@ -1079,7 +1201,10 @@ async fn handle_incoming_stream(inner: Arc<Inner>, _conn: Connection, mut send: 
         }
     };
     if queue_full {
-        inner.stats.payloads_rejected.fetch_add(1, Ordering::Relaxed);
+        inner
+            .stats
+            .payloads_rejected
+            .fetch_add(1, Ordering::Relaxed);
         write_auto_error(&mut send, "relay queue full").await;
         return;
     }
@@ -1103,9 +1228,11 @@ async fn handle_incoming_stream(inner: Arc<Inner>, _conn: Connection, mut send: 
         }
     };
     inner.stats.responses_sent.fetch_add(1, Ordering::Relaxed);
-    inner
-        .stats
-        .add_raw_sent(response.raw_len as u64, response.wire.len() as u64, response.flags & RELAY_FLAG_ZSTD != 0);
+    inner.stats.add_raw_sent(
+        response.raw_len as u64,
+        response.wire.len() as u64,
+        response.flags & RELAY_FLAG_ZSTD != 0,
+    );
     if send.write_all(&frame).await.is_ok() {
         let _ = send.finish();
     }
@@ -1127,7 +1254,9 @@ mod tests {
     use super::*;
 
     fn fp_hex() -> String {
-        (0..64).map(|i| char::from(b"0123456789abcdef"[i % 16])).collect()
+        (0..64)
+            .map(|i| char::from(b"0123456789abcdef"[i % 16]))
+            .collect()
     }
 
     #[test]
@@ -1170,7 +1299,11 @@ mod tests {
         assert_eq!((t.host.as_str(), t.port), ("example.com", 5555));
         assert_eq!(t.fingerprint, expect);
 
-        let t = ConnectTarget::parse("galaxy://example.com#AA:BB", &format!(" {} ", hex.to_uppercase())).unwrap();
+        let t = ConnectTarget::parse(
+            "galaxy://example.com#AA:BB",
+            &format!(" {} ", hex.to_uppercase()),
+        )
+        .unwrap();
         assert_eq!(t.port, galaxy_proto::DEFAULT_PORT);
         assert_eq!(t.host, "example.com");
         assert_eq!(t.fingerprint, expect);
@@ -1184,7 +1317,11 @@ mod tests {
         assert_eq!(t.port, 6000);
         assert_eq!(t.display_address, "[::1]:6000");
 
-        let t = ConnectTarget::parse("example.com:4433#AA%3ABB", &format!("{}:{}", &hex[..62], "AA")).unwrap();
+        let t = ConnectTarget::parse(
+            "example.com:4433#AA%3ABB",
+            &format!("{}:{}", &hex[..62], "AA"),
+        )
+        .unwrap();
         assert_eq!(t.port, 4433);
     }
 

@@ -74,12 +74,15 @@ impl ServerCertVerifier for FingerprintVerifier {
         _now: UnixTime,
     ) -> Result<ServerCertVerified, TlsError> {
         let digest = Sha256::digest(end_entity.as_ref());
-        let matches = digest.len() == self.expected.len() && bool::from(digest.as_slice().ct_eq(&self.expected));
+        let matches = digest.len() == self.expected.len()
+            && bool::from(digest.as_slice().ct_eq(&self.expected));
         if matches {
             Ok(ServerCertVerified::assertion())
         } else {
             self.mismatch.store(true, Ordering::SeqCst);
-            Err(TlsError::General("certificate fingerprint mismatch".to_string()))
+            Err(TlsError::General(
+                "certificate fingerprint mismatch".to_string(),
+            ))
         }
     }
 
@@ -90,7 +93,9 @@ impl ServerCertVerifier for FingerprintVerifier {
         _dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, TlsError> {
         // QUIC only uses TLS 1.3; refuse to fall back.
-        Err(TlsError::General("TLS 1.2 is not supported by the QUIC client".to_string()))
+        Err(TlsError::General(
+            "TLS 1.2 is not supported by the QUIC client".to_string(),
+        ))
     }
 
     fn verify_tls13_signature(
@@ -109,7 +114,9 @@ impl ServerCertVerifier for FingerprintVerifier {
 
 /// Build a quinn client config pinned to `fingerprint`. The returned flag is
 /// set if certificate verification failed because of a pin mismatch.
-pub fn build_client_config(fingerprint: [u8; 32]) -> Result<(quinn::ClientConfig, Arc<AtomicBool>), ClientError> {
+pub fn build_client_config(
+    fingerprint: [u8; 32],
+) -> Result<(quinn::ClientConfig, Arc<AtomicBool>), ClientError> {
     ensure_crypto_provider();
     let mismatch = Arc::new(AtomicBool::new(false));
     let verifier = Arc::new(FingerprintVerifier::new(fingerprint, mismatch.clone()));
@@ -124,18 +131,21 @@ pub fn build_client_config(fingerprint: [u8; 32]) -> Result<(quinn::ClientConfig
     // No 0-RTT / early data.
     tls.enable_early_data = false;
 
-    let quic = quinn::crypto::rustls::QuicClientConfig::try_from(tls)
-        .map_err(|e| ClientError::Internal(format!("could not build QUIC client TLS config: {e}")))?;
+    let quic = quinn::crypto::rustls::QuicClientConfig::try_from(tls).map_err(|e| {
+        ClientError::Internal(format!("could not build QUIC client TLS config: {e}"))
+    })?;
 
     let mut cfg = quinn::ClientConfig::new(Arc::new(quic));
     let mut transport = quinn::TransportConfig::default();
+    // BBR congestion control (better throughput on lossy/high-RTT links than Cubic).
+    transport.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));
     transport.max_concurrent_bidi_streams(quinn::VarInt::from_u32(128));
     transport.max_concurrent_uni_streams(quinn::VarInt::from_u32(0));
     transport.keep_alive_interval(Some(Duration::from_secs(10)));
-    transport
-        .max_idle_timeout(Some(
-            quinn::IdleTimeout::try_from(Duration::from_secs(60)).map_err(|e| ClientError::Internal(format!("bad idle timeout: {e}")))?,
-        ));
+    transport.max_idle_timeout(Some(
+        quinn::IdleTimeout::try_from(Duration::from_secs(60))
+            .map_err(|e| ClientError::Internal(format!("bad idle timeout: {e}")))?,
+    ));
     // Relay frames are at most ~1 MiB; keep window sizes modest but sufficient
     // for a full frame plus control responses.
     transport.stream_receive_window(quinn::VarInt::from_u32(2 * 1024 * 1024));

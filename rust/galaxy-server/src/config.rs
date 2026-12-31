@@ -168,7 +168,11 @@ impl Config {
         check_rate("connection_rate_per_sec", self.connection_rate_per_sec)?;
         check_rate("relay_messages_per_sec", self.relay_messages_per_sec)?;
         check_rate("relay_bytes_per_sec", self.relay_bytes_per_sec)?;
-        if self.control_burst == 0 || self.connection_burst == 0 || self.relay_message_burst == 0 || self.relay_byte_burst == 0 {
+        if self.control_burst == 0
+            || self.connection_burst == 0
+            || self.relay_message_burst == 0
+            || self.relay_byte_burst == 0
+        {
             bail!("rate-limit bursts must be >= 1");
         }
         if self.relay_max_in_flight_per_member == 0 || self.relay_max_in_flight_per_target == 0 {
@@ -198,7 +202,9 @@ impl Config {
         let public_host = self.public_host.trim();
         if !public_host.is_empty()
             && (public_host.len() > 255
-                || public_host.chars().any(|c| c.is_whitespace() || c.is_control() || c == '#' || c == '/'))
+                || public_host
+                    .chars()
+                    .any(|c| c.is_whitespace() || c.is_control() || c == '#' || c == '/'))
         {
             bail!("public_host must be a plain host name or IP address (no scheme, port, path, '#', or whitespace)");
         }
@@ -211,11 +217,17 @@ impl Config {
         if self.motd.len() > 4096 {
             bail!("motd must be at most 4096 bytes");
         }
-        if self.motd.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
+        if self
+            .motd
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+        {
             bail!("motd must not contain control characters other than newline/tab");
         }
         if self.cert.trim().is_empty() != self.key.trim().is_empty() {
-            bail!("cert and key must be configured together (or both empty for auto-generated files)");
+            bail!(
+                "cert and key must be configured together (or both empty for auto-generated files)"
+            );
         }
         self.bind_addr(None)?;
         Ok(())
@@ -352,7 +364,14 @@ pub fn parse_cli(args: &[String]) -> Result<CliOutcome> {
         };
         let takes_value = matches!(
             name,
-            "--config" | "--listen" | "--public-host" | "--port" | "--data-dir" | "--create-key" | "--cert" | "--key"
+            "--config"
+                | "--listen"
+                | "--public-host"
+                | "--port"
+                | "--data-dir"
+                | "--create-key"
+                | "--cert"
+                | "--key"
         );
         if !takes_value {
             bail!("unknown option '{name}' (try --help)");
@@ -392,8 +411,10 @@ pub fn parse_cli(args: &[String]) -> Result<CliOutcome> {
 pub fn load_config(cli: &Cli) -> Result<Config> {
     let mut cfg = Config::default();
     if let Some(path) = &cli.config {
-        let text = std::fs::read_to_string(path).with_context(|| format!("could not read config file {}", path.display()))?;
-        cfg = serde_json::from_str::<Config>(&text).with_context(|| format!("invalid config file {}", path.display()))?;
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("could not read config file {}", path.display()))?;
+        cfg = serde_json::from_str::<Config>(&text)
+            .with_context(|| format!("invalid config file {}", path.display()))?;
     }
     if let Some(v) = &cli.public_host {
         cfg.public_host = v.clone();
@@ -432,8 +453,14 @@ mod tests {
         assert_eq!(cfg.max_members_per_room, 8);
         assert_eq!(cfg.relay_timeout_secs, 180);
         assert!(cfg.create_key.is_empty());
-        assert_eq!(cfg.bind_addr(None).unwrap(), "0.0.0.0:4433".parse().unwrap());
-        assert_eq!(cfg.cert_path(), PathBuf::from("galaxy-data").join("cert.pem"));
+        assert_eq!(
+            cfg.bind_addr(None).unwrap(),
+            "0.0.0.0:4433".parse().unwrap()
+        );
+        assert_eq!(
+            cfg.cert_path(),
+            PathBuf::from("galaxy-data").join("cert.pem")
+        );
     }
 
     #[test]
@@ -476,12 +503,32 @@ mod tests {
 
     #[test]
     fn resolve_bind_forms() {
-        assert_eq!(resolve_bind_addr("0.0.0.0:4433", None).unwrap().to_string(), "0.0.0.0:4433");
-        assert_eq!(resolve_bind_addr("127.0.0.1", None).unwrap().to_string(), "127.0.0.1:4433");
-        assert_eq!(resolve_bind_addr("127.0.0.1", Some(0)).unwrap().to_string(), "127.0.0.1:0");
-        assert_eq!(resolve_bind_addr("127.0.0.1:5000", Some(6000)).unwrap().to_string(), "127.0.0.1:6000");
-        assert_eq!(resolve_bind_addr("[::1]:5000", None).unwrap().to_string(), "[::1]:5000");
-        assert_eq!(resolve_bind_addr("[::1]", Some(1)).unwrap().to_string(), "[::1]:1");
+        assert_eq!(
+            resolve_bind_addr("0.0.0.0:4433", None).unwrap().to_string(),
+            "0.0.0.0:4433"
+        );
+        assert_eq!(
+            resolve_bind_addr("127.0.0.1", None).unwrap().to_string(),
+            "127.0.0.1:4433"
+        );
+        assert_eq!(
+            resolve_bind_addr("127.0.0.1", Some(0)).unwrap().to_string(),
+            "127.0.0.1:0"
+        );
+        assert_eq!(
+            resolve_bind_addr("127.0.0.1:5000", Some(6000))
+                .unwrap()
+                .to_string(),
+            "127.0.0.1:6000"
+        );
+        assert_eq!(
+            resolve_bind_addr("[::1]:5000", None).unwrap().to_string(),
+            "[::1]:5000"
+        );
+        assert_eq!(
+            resolve_bind_addr("[::1]", Some(1)).unwrap().to_string(),
+            "[::1]:1"
+        );
         assert!(resolve_bind_addr("", None).is_err());
         assert!(resolve_bind_addr("host:1", None).is_err());
         assert!(resolve_bind_addr("1.2.3.4:99999", None).is_err());
@@ -534,12 +581,14 @@ mod tests {
     fn deploy_example_config_documents_every_field_and_is_valid() {
         use std::collections::BTreeSet;
         let text = include_str!("../../deploy/server.example.json");
-        let cfg: Config = serde_json::from_str(text).expect("deploy/server.example.json must parse as Config");
+        let cfg: Config =
+            serde_json::from_str(text).expect("deploy/server.example.json must parse as Config");
         cfg.validate().expect("example config must be valid");
         let example: serde_json::Value = serde_json::from_str(text).unwrap();
         let example_keys: BTreeSet<String> = example.as_object().unwrap().keys().cloned().collect();
         let defaults = serde_json::to_value(Config::default()).unwrap();
-        let default_keys: BTreeSet<String> = defaults.as_object().unwrap().keys().cloned().collect();
+        let default_keys: BTreeSet<String> =
+            defaults.as_object().unwrap().keys().cloned().collect();
         assert_eq!(
             example_keys, default_keys,
             "server.example.json must document every Config field (no more, no fewer)"
@@ -557,7 +606,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("galaxy-cfg-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("cfg.json");
-        std::fs::write(&path, r#"{ "listen": "127.0.0.1:1234", "create_key": "fromfile", "max_rooms": 9 }"#).unwrap();
+        std::fs::write(
+            &path,
+            r#"{ "listen": "127.0.0.1:1234", "create_key": "fromfile", "max_rooms": 9 }"#,
+        )
+        .unwrap();
 
         let mut cli = Cli::default();
         cli.config = Some(path.clone());

@@ -63,7 +63,9 @@ pub fn prepare_payload(raw: &[u8]) -> Result<PreparedPayload, ClientError> {
 /// decompressed size cap (zip-bomb protection).
 pub fn restore_payload(wire: &[u8], flags: u8) -> Result<Vec<u8>, ClientError> {
     if flags & !RELAY_FLAG_ZSTD != 0 {
-        return Err(ClientError::Protocol(format!("unsupported relay flags 0x{flags:02x}")));
+        return Err(ClientError::Protocol(format!(
+            "unsupported relay flags 0x{flags:02x}"
+        )));
     }
     if wire.len() > MAX_RELAY_WIRE_PAYLOAD {
         return Err(ClientError::Protocol(format!(
@@ -112,7 +114,12 @@ mod tests {
         }
         let p = prepare_payload(&raw).unwrap();
         assert_eq!(p.flags, RELAY_FLAG_ZSTD);
-        assert!(p.wire.len() < raw.len() / 4, "wire {} raw {}", p.wire.len(), raw.len());
+        assert!(
+            p.wire.len() < raw.len() / 4,
+            "wire {} raw {}",
+            p.wire.len(),
+            raw.len()
+        );
         let back = restore_payload(&p.wire, p.flags).unwrap();
         assert_eq!(back, raw);
     }
@@ -137,7 +144,10 @@ mod tests {
     #[test]
     fn caps_are_enforced() {
         let big = vec![0u8; MAX_RELAY_DECOMPRESSED + 1];
-        assert!(matches!(prepare_payload(&big), Err(ClientError::PayloadTooLarge(_))));
+        assert!(matches!(
+            prepare_payload(&big),
+            Err(ClientError::PayloadTooLarge(_))
+        ));
 
         // Random data above the 1 MiB wire limit can't be sent even though raw is < 4 MiB.
         let mut x = 0xfeed_face_dead_beefu64;
@@ -149,15 +159,24 @@ mod tests {
                 (x & 0xff) as u8
             })
             .collect();
-        assert!(matches!(prepare_payload(&raw), Err(ClientError::PayloadTooLarge(_))));
+        assert!(matches!(
+            prepare_payload(&raw),
+            Err(ClientError::PayloadTooLarge(_))
+        ));
 
         // A zstd bomb that expands beyond 4 MiB is rejected.
         let zeros = vec![0u8; MAX_RELAY_DECOMPRESSED + 1024];
         let bomb = zstd::bulk::compress(&zeros, 1).unwrap();
         assert!(bomb.len() < MAX_RELAY_WIRE_PAYLOAD);
-        assert!(matches!(restore_payload(&bomb, RELAY_FLAG_ZSTD), Err(ClientError::PayloadTooLarge(_))));
+        assert!(matches!(
+            restore_payload(&bomb, RELAY_FLAG_ZSTD),
+            Err(ClientError::PayloadTooLarge(_))
+        ));
 
         // Unknown flag bits are rejected.
-        assert!(matches!(restore_payload(b"abc", 0x80), Err(ClientError::Protocol(_))));
+        assert!(matches!(
+            restore_payload(b"abc", 0x80),
+            Err(ClientError::Protocol(_))
+        ));
     }
 }

@@ -120,6 +120,11 @@ error response for the new request. A polled request waits up to 175 s for
 application never polls it, the response is dropped and the server reports the
 target as unavailable/timed out.
 
+Congestion control: both the client and the server configure quinn's BBR
+congestion controller (`quinn::congestion::BbrConfig::default()`) instead of the
+default Cubic, for better behaviour on lossy/high-RTT links. Keep-alive (10 s),
+idle timeout (60 s), stream limits and 0-RTT-off are unchanged.
+
 Compression: relay payloads of at least 128 bytes are zstd-compressed with
 level 1; the compressed form is used only if it is strictly smaller. The wire
 payload cap is 1 MiB and the decompressed cap is 4 MiB (enforced while reading
@@ -357,7 +362,10 @@ checklist. Summary of behaviour:
    relayed responses (charged to the responding target) consume the
    per-member message/byte buckets. A controlled test can therefore observe
    that a member that just responded has also spent budget.
-10. **Empty `create_key`** is the built-in default and the example config, so
+10. **BBR congestion control** (`quinn::congestion::BbrConfig::default()`) is
+    enabled on both ends instead of quinn's default Cubic; this is a transport
+    tuning choice, not a protocol change.
+11. **Empty `create_key`** is the built-in default and the example config, so
     local testing needs no secret; the server logs a warning at startup and
     `deploy/README.md` instructs setting a strong key for production.
 

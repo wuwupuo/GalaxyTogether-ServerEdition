@@ -137,14 +137,24 @@ impl ClientMsg {
     /// (protocol, build) carried by every control message.
     pub fn version(&self) -> (u16, u32) {
         match self {
-            ClientMsg::Hello { protocol, build, .. }
-            | ClientMsg::CreateRoom { protocol, build, .. }
-            | ClientMsg::JoinRoom { protocol, build, .. }
+            ClientMsg::Hello {
+                protocol, build, ..
+            }
+            | ClientMsg::CreateRoom {
+                protocol, build, ..
+            }
+            | ClientMsg::JoinRoom {
+                protocol, build, ..
+            }
             | ClientMsg::ListRooms { protocol, build }
-            | ClientMsg::PublishSeats { protocol, build, .. }
+            | ClientMsg::PublishSeats {
+                protocol, build, ..
+            }
             | ClientMsg::RoomStatus { protocol, build }
             | ClientMsg::LeaveRoom { protocol, build }
-            | ClientMsg::Ping { protocol, build, .. } => (*protocol, *build),
+            | ClientMsg::Ping {
+                protocol, build, ..
+            } => (*protocol, *build),
         }
     }
 
@@ -324,7 +334,12 @@ pub fn u32_to_ipv4(v: u32) -> Ipv4Addr {
 /// Virtual IPv4 for a room seat (1..=8): 10.77.0.<seat>.
 pub fn seat_ip(seat: u8) -> Option<Ipv4Addr> {
     if (HOST_SEAT..=MAX_SEATS).contains(&seat) {
-        Some(Ipv4Addr::new(VIRTUAL_IP_PREFIX[0], VIRTUAL_IP_PREFIX[1], VIRTUAL_IP_PREFIX[2], seat))
+        Some(Ipv4Addr::new(
+            VIRTUAL_IP_PREFIX[0],
+            VIRTUAL_IP_PREFIX[1],
+            VIRTUAL_IP_PREFIX[2],
+            seat,
+        ))
     } else {
         None
     }
@@ -333,7 +348,11 @@ pub fn seat_ip(seat: u8) -> Option<Ipv4Addr> {
 /// Extract the seat from a valid virtual IPv4 address.
 pub fn seat_from_ip(ip: Ipv4Addr) -> Option<u8> {
     let o = ip.octets();
-    if o[0] == VIRTUAL_IP_PREFIX[0] && o[1] == VIRTUAL_IP_PREFIX[1] && o[2] == VIRTUAL_IP_PREFIX[2] && (HOST_SEAT..=MAX_SEATS).contains(&o[3]) {
+    if o[0] == VIRTUAL_IP_PREFIX[0]
+        && o[1] == VIRTUAL_IP_PREFIX[1]
+        && o[2] == VIRTUAL_IP_PREFIX[2]
+        && (HOST_SEAT..=MAX_SEATS).contains(&o[3])
+    {
         Some(o[3])
     } else {
         None
@@ -377,7 +396,11 @@ pub fn generate_room_code() -> String {
 
 /// Remove control characters and trim surrounding whitespace.
 pub fn sanitize_text(raw: &str) -> String {
-    raw.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_string()
+    raw.chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 /// Sanitize a room name and enforce 1..=32 Unicode scalar values.
@@ -411,7 +434,8 @@ pub fn valid_password(raw: &str) -> bool {
 /// Seat codes: 3..=64 visible ASCII bytes (0x21..=0x7E).
 pub fn valid_seat_code(code: &str) -> bool {
     let b = code.as_bytes();
-    (MIN_SEAT_CODE_LEN..=MAX_SEAT_CODE_LEN).contains(&b.len()) && b.iter().all(|c| (0x21..=0x7e).contains(c))
+    (MIN_SEAT_CODE_LEN..=MAX_SEAT_CODE_LEN).contains(&b.len())
+        && b.iter().all(|c| (0x21..=0x7e).contains(c))
 }
 
 pub fn max_allowed_players(server_max_members: u8) -> u8 {
@@ -433,10 +457,16 @@ pub fn validate_published_seats(seats: &[SeatCode], max_players: u8) -> Result<(
     let mut seen = BTreeSet::new();
     for sc in seats {
         if !(FIRST_GUEST_SEAT..=max_players).contains(&sc.seat) {
-            return Err(format!("seat {} is not a guest seat for this room", sc.seat));
+            return Err(format!(
+                "seat {} is not a guest seat for this room",
+                sc.seat
+            ));
         }
         if !valid_seat_code(&sc.code) {
-            return Err(format!("seat {} code must be 3..=64 visible ASCII characters", sc.seat));
+            return Err(format!(
+                "seat {} code must be 3..=64 visible ASCII characters",
+                sc.seat
+            ));
         }
         if !seen.insert(sc.seat) {
             return Err(format!("duplicate seat {}", sc.seat));
@@ -459,19 +489,23 @@ pub fn validate_published_seats(seats: &[SeatCode], max_players: u8) -> Result<(
 
 fn encode_bounded<T: Serialize, const LIMIT: usize>(value: &T) -> Result<Vec<u8>, ProtoError> {
     let cfg = bincode::config::standard().with_limit::<LIMIT>();
-    let body = bincode::serde::encode_to_vec(value, cfg).map_err(|e| ProtoError::Encode(e.to_string()))?;
+    let body =
+        bincode::serde::encode_to_vec(value, cfg).map_err(|e| ProtoError::Encode(e.to_string()))?;
     if body.len() > LIMIT {
         return Err(ProtoError::MessageTooLarge(body.len(), LIMIT));
     }
     Ok(body)
 }
 
-fn decode_bounded<T: for<'de> Deserialize<'de>, const LIMIT: usize>(body: &[u8]) -> Result<T, ProtoError> {
+fn decode_bounded<T: for<'de> Deserialize<'de>, const LIMIT: usize>(
+    body: &[u8],
+) -> Result<T, ProtoError> {
     if body.len() > LIMIT {
         return Err(ProtoError::MessageTooLarge(body.len(), LIMIT));
     }
     let cfg = bincode::config::standard().with_limit::<LIMIT>();
-    let (value, consumed) = bincode::serde::decode_from_slice::<T, _>(body, cfg).map_err(|e| ProtoError::Decode(e.to_string()))?;
+    let (value, consumed) = bincode::serde::decode_from_slice::<T, _>(body, cfg)
+        .map_err(|e| ProtoError::Decode(e.to_string()))?;
     if consumed != body.len() {
         return Err(ProtoError::TrailingBytes);
     }
@@ -565,15 +599,25 @@ pub const RELAY_STATUS_UNAVAILABLE: u8 = 2;
 
 fn validate_relay_flags(flags: u8) -> Result<(), ProtoError> {
     if flags & !RELAY_FLAG_ZSTD != 0 {
-        return Err(ProtoError::InvalidRelay(format!("unsupported flags 0x{flags:02x}")));
+        return Err(ProtoError::InvalidRelay(format!(
+            "unsupported flags 0x{flags:02x}"
+        )));
     }
     Ok(())
 }
 
-pub fn encode_relay_request(dest_ip: Ipv4Addr, dest_port: u16, flags: u8, payload: &[u8]) -> Result<Vec<u8>, ProtoError> {
+pub fn encode_relay_request(
+    dest_ip: Ipv4Addr,
+    dest_port: u16,
+    flags: u8,
+    payload: &[u8],
+) -> Result<Vec<u8>, ProtoError> {
     validate_relay_flags(flags)?;
     if payload.len() > MAX_RELAY_WIRE_PAYLOAD {
-        return Err(ProtoError::PayloadTooLarge(payload.len(), MAX_RELAY_WIRE_PAYLOAD));
+        return Err(ProtoError::PayloadTooLarge(
+            payload.len(),
+            MAX_RELAY_WIRE_PAYLOAD,
+        ));
     }
     let mut body = Vec::with_capacity(RELAY_REQUEST_HEADER_LEN + payload.len());
     body.extend_from_slice(&dest_ip.octets());
@@ -607,10 +651,18 @@ pub fn decode_relay_request_body(body: &[u8]) -> Result<RelayRequest, ProtoError
     })
 }
 
-pub fn encode_relay_inbound(source_ip: Ipv4Addr, dest_port: u16, flags: u8, payload: &[u8]) -> Result<Vec<u8>, ProtoError> {
+pub fn encode_relay_inbound(
+    source_ip: Ipv4Addr,
+    dest_port: u16,
+    flags: u8,
+    payload: &[u8],
+) -> Result<Vec<u8>, ProtoError> {
     validate_relay_flags(flags)?;
     if payload.len() > MAX_RELAY_WIRE_PAYLOAD {
-        return Err(ProtoError::PayloadTooLarge(payload.len(), MAX_RELAY_WIRE_PAYLOAD));
+        return Err(ProtoError::PayloadTooLarge(
+            payload.len(),
+            MAX_RELAY_WIRE_PAYLOAD,
+        ));
     }
     let mut body = Vec::with_capacity(RELAY_INBOUND_HEADER_LEN + payload.len());
     body.extend_from_slice(&source_ip.octets());
@@ -647,10 +699,15 @@ pub fn decode_relay_inbound_body(body: &[u8]) -> Result<RelayInbound, ProtoError
 pub fn encode_relay_response(status: u8, flags: u8, payload: &[u8]) -> Result<Vec<u8>, ProtoError> {
     validate_relay_flags(flags)?;
     if status > RELAY_STATUS_UNAVAILABLE {
-        return Err(ProtoError::InvalidRelay(format!("invalid relay status {status}")));
+        return Err(ProtoError::InvalidRelay(format!(
+            "invalid relay status {status}"
+        )));
     }
     if payload.len() > MAX_RELAY_WIRE_PAYLOAD {
-        return Err(ProtoError::PayloadTooLarge(payload.len(), MAX_RELAY_WIRE_PAYLOAD));
+        return Err(ProtoError::PayloadTooLarge(
+            payload.len(),
+            MAX_RELAY_WIRE_PAYLOAD,
+        ));
     }
     let mut body = Vec::with_capacity(RELAY_RESPONSE_HEADER_LEN + payload.len());
     body.push(status);
@@ -669,7 +726,9 @@ pub fn decode_relay_response_body(body: &[u8]) -> Result<RelayResponse, ProtoErr
     let plen = u32::from_le_bytes([body[2], body[3], body[4], body[5]]) as usize;
     validate_relay_flags(flags)?;
     if status > RELAY_STATUS_UNAVAILABLE {
-        return Err(ProtoError::InvalidRelay(format!("invalid relay status {status}")));
+        return Err(ProtoError::InvalidRelay(format!(
+            "invalid relay status {status}"
+        )));
     }
     if plen > MAX_RELAY_WIRE_PAYLOAD {
         return Err(ProtoError::PayloadTooLarge(plen, MAX_RELAY_WIRE_PAYLOAD));
@@ -697,7 +756,11 @@ mod tests {
 
     #[test]
     fn client_messages_roundtrip() {
-        check_roundtrip(&ClientMsg::Hello { protocol: PROTOCOL_VERSION, build: GAME_BUILD, nickname: "Alice".into() });
+        check_roundtrip(&ClientMsg::Hello {
+            protocol: PROTOCOL_VERSION,
+            build: GAME_BUILD,
+            nickname: "Alice".into(),
+        });
         check_roundtrip(&ClientMsg::CreateRoom {
             protocol: PROTOCOL_VERSION,
             build: GAME_BUILD,
@@ -706,16 +769,43 @@ mod tests {
             max_players: 8,
             access_key: "k".into(),
         });
-        check_roundtrip(&ClientMsg::JoinRoom { protocol: 1, build: 2, code: "ABCDEFGH".into(), password: "".into() });
-        check_roundtrip(&ClientMsg::ListRooms { protocol: 1, build: 2 });
+        check_roundtrip(&ClientMsg::JoinRoom {
+            protocol: 1,
+            build: 2,
+            code: "ABCDEFGH".into(),
+            password: "".into(),
+        });
+        check_roundtrip(&ClientMsg::ListRooms {
+            protocol: 1,
+            build: 2,
+        });
         check_roundtrip(&ClientMsg::PublishSeats {
             protocol: 1,
             build: 2,
-            seats: vec![SeatCode { seat: 2, code: "2-abc".into() }, SeatCode { seat: 3, code: "3-def".into() }],
+            seats: vec![
+                SeatCode {
+                    seat: 2,
+                    code: "2-abc".into(),
+                },
+                SeatCode {
+                    seat: 3,
+                    code: "3-def".into(),
+                },
+            ],
         });
-        check_roundtrip(&ClientMsg::RoomStatus { protocol: 1, build: 2 });
-        check_roundtrip(&ClientMsg::LeaveRoom { protocol: 1, build: 2 });
-        check_roundtrip(&ClientMsg::Ping { protocol: 1, build: 2, nonce: 0x1122334455667788 });
+        check_roundtrip(&ClientMsg::RoomStatus {
+            protocol: 1,
+            build: 2,
+        });
+        check_roundtrip(&ClientMsg::LeaveRoom {
+            protocol: 1,
+            build: 2,
+        });
+        check_roundtrip(&ClientMsg::Ping {
+            protocol: 1,
+            build: 2,
+            nonce: 0x1122334455667788,
+        });
     }
 
     #[test]
@@ -730,8 +820,18 @@ mod tests {
             my_seat_code: "code".into(),
             seats_ready: true,
             members: vec![
-                MemberInfo { seat: 1, nickname: "Host".into(), ip: "10.77.0.1".into(), host: true },
-                MemberInfo { seat: 2, nickname: "Guest".into(), ip: "10.77.0.2".into(), host: false },
+                MemberInfo {
+                    seat: 1,
+                    nickname: "Host".into(),
+                    ip: "10.77.0.1".into(),
+                    host: true,
+                },
+                MemberInfo {
+                    seat: 2,
+                    nickname: "Guest".into(),
+                    ip: "10.77.0.2".into(),
+                    host: false,
+                },
             ],
         };
         let msgs = vec![
@@ -756,7 +856,10 @@ mod tests {
             },
             ServerMsg::Left,
             ServerMsg::Pong { nonce: 42 },
-            ServerMsg::Error { code: ErrorCode::InvalidCredentials, message: "nope".into() },
+            ServerMsg::Error {
+                code: ErrorCode::InvalidCredentials,
+                message: "nope".into(),
+            },
         ];
         for msg in &msgs {
             let body = encode_control_response_body(msg).unwrap();
@@ -767,13 +870,22 @@ mod tests {
 
     #[test]
     fn decode_rejects_oversized_and_trailing() {
-        let msg = ClientMsg::RoomStatus { protocol: 1, build: 2 };
+        let msg = ClientMsg::RoomStatus {
+            protocol: 1,
+            build: 2,
+        };
         let mut body = encode_control_request_body(&msg).unwrap();
         body.push(0);
-        assert_eq!(decode_control_request_body(&body), Err(ProtoError::TrailingBytes));
+        assert_eq!(
+            decode_control_request_body(&body),
+            Err(ProtoError::TrailingBytes)
+        );
 
         let big = vec![7u8; MAX_CONTROL_REQUEST_BODY + 1];
-        assert!(matches!(decode_control_request_body(&big), Err(ProtoError::MessageTooLarge(_, _))));
+        assert!(matches!(
+            decode_control_request_body(&big),
+            Err(ProtoError::MessageTooLarge(_, _))
+        ));
 
         // A body that claims a huge string must fail at the codec, not allocate unboundedly.
         let evil = [0xFFu8; 64];
@@ -787,7 +899,10 @@ mod tests {
             build: 2,
             nickname: "x".repeat(MAX_CONTROL_REQUEST_BODY + 100),
         };
-        assert!(matches!(encode_control_request_body(&huge), Err(ProtoError::MessageTooLarge(_, _))));
+        assert!(matches!(
+            encode_control_request_body(&huge),
+            Err(ProtoError::MessageTooLarge(_, _))
+        ));
     }
 
     #[test]
@@ -797,7 +912,12 @@ mod tests {
             let code = generate_room_code();
             assert_eq!(code.len(), 8);
             assert!(is_valid_room_code(&code), "{code}");
-            assert!(!code.contains('I') && !code.contains('O') && !code.contains('0') && !code.contains('1'));
+            assert!(
+                !code.contains('I')
+                    && !code.contains('O')
+                    && !code.contains('0')
+                    && !code.contains('1')
+            );
         }
         assert!(is_valid_room_code("ABCDEFGH"));
         assert!(!is_valid_room_code("abcdefgh"));
@@ -826,13 +946,22 @@ mod tests {
 
     #[test]
     fn validation_helpers() {
-        assert_eq!(sanitize_room_name("  My\nRoom  ").as_deref(), Some("MyRoom"));
+        assert_eq!(
+            sanitize_room_name("  My\nRoom  ").as_deref(),
+            Some("MyRoom")
+        );
         assert_eq!(sanitize_room_name("   "), None);
-        assert_eq!(sanitize_room_name(&"a".repeat(32)).map(|s| s.len()), Some(32));
+        assert_eq!(
+            sanitize_room_name(&"a".repeat(32)).map(|s| s.len()),
+            Some(32)
+        );
         assert_eq!(sanitize_room_name(&"a".repeat(33)), None);
         assert_eq!(sanitize_nickname("\t\n "), DEFAULT_NICKNAME);
         assert_eq!(sanitize_nickname(" Bob\u{0007} "), "Bob");
-        assert_eq!(sanitize_nickname(&"n".repeat(100)).chars().count(), MAX_NICKNAME_CHARS);
+        assert_eq!(
+            sanitize_nickname(&"n".repeat(100)).chars().count(),
+            MAX_NICKNAME_CHARS
+        );
         assert!(valid_password(""));
         assert!(valid_password(&"p".repeat(64)));
         assert!(!valid_password(&"p".repeat(65)));
@@ -853,7 +982,16 @@ mod tests {
 
     #[test]
     fn seat_validation() {
-        let good = vec![SeatCode { seat: 2, code: "2-aaaa".into() }, SeatCode { seat: 3, code: "3-bbbb".into() }];
+        let good = vec![
+            SeatCode {
+                seat: 2,
+                code: "2-aaaa".into(),
+            },
+            SeatCode {
+                seat: 3,
+                code: "3-bbbb".into(),
+            },
+        ];
         assert!(validate_published_seats(&good, 3).is_ok());
         let mut rev = good.clone();
         rev.reverse();
@@ -862,20 +1000,59 @@ mod tests {
         assert!(validate_published_seats(&good, 8).is_err());
         assert!(validate_published_seats(&good[..1], 3).is_err());
         assert!(validate_published_seats(&[], 1).is_err());
-        let dup = vec![SeatCode { seat: 2, code: "2-aaaa".into() }, SeatCode { seat: 2, code: "2-bbbb".into() }];
+        let dup = vec![
+            SeatCode {
+                seat: 2,
+                code: "2-aaaa".into(),
+            },
+            SeatCode {
+                seat: 2,
+                code: "2-bbbb".into(),
+            },
+        ];
         assert!(validate_published_seats(&dup, 3).is_err());
-        let bad_code = vec![SeatCode { seat: 2, code: "x".into() }, SeatCode { seat: 3, code: "3-bbbb".into() }];
+        let bad_code = vec![
+            SeatCode {
+                seat: 2,
+                code: "x".into(),
+            },
+            SeatCode {
+                seat: 3,
+                code: "3-bbbb".into(),
+            },
+        ];
         assert!(validate_published_seats(&bad_code, 3).is_err());
-        let bad_seat = vec![SeatCode { seat: 1, code: "1-aaaa".into() }, SeatCode { seat: 2, code: "2-bbbb".into() }];
+        let bad_seat = vec![
+            SeatCode {
+                seat: 1,
+                code: "1-aaaa".into(),
+            },
+            SeatCode {
+                seat: 2,
+                code: "2-bbbb".into(),
+            },
+        ];
         assert!(validate_published_seats(&bad_seat, 3).is_err());
         let extra = vec![
-            SeatCode { seat: 2, code: "2-aaaa".into() },
-            SeatCode { seat: 3, code: "3-bbbb".into() },
-            SeatCode { seat: 4, code: "4-cccc".into() },
+            SeatCode {
+                seat: 2,
+                code: "2-aaaa".into(),
+            },
+            SeatCode {
+                seat: 3,
+                code: "3-bbbb".into(),
+            },
+            SeatCode {
+                seat: 4,
+                code: "4-cccc".into(),
+            },
         ];
         assert!(validate_published_seats(&extra, 3).is_err());
         assert!(validate_published_seats(&good, 8).is_err());
-        let two = vec![SeatCode { seat: 2, code: "2-aaaa".into() }];
+        let two = vec![SeatCode {
+            seat: 2,
+            code: "2-aaaa".into(),
+        }];
         assert!(validate_published_seats(&two, 2).is_ok());
         assert!(validate_published_seats(&[], 2).is_err());
     }
@@ -899,7 +1076,13 @@ mod tests {
     #[test]
     fn relay_inbound_and_response_roundtrip() {
         let payload = vec![9u8; 100];
-        let frame = encode_relay_inbound(Ipv4Addr::new(10, 77, 0, 2), 39771, RELAY_FLAG_ZSTD, &payload).unwrap();
+        let frame = encode_relay_inbound(
+            Ipv4Addr::new(10, 77, 0, 2),
+            39771,
+            RELAY_FLAG_ZSTD,
+            &payload,
+        )
+        .unwrap();
         let (kind, body) = parse_frame(&frame).unwrap();
         assert_eq!(kind, KIND_RELAY_INBOUND);
         assert_eq!(&body[0..4], &[10, 77, 0, 2]);
@@ -944,7 +1127,10 @@ mod tests {
         let frame = encode_relay_request(Ipv4Addr::new(10, 77, 0, 1), 1, 0, &payload).unwrap();
         assert_eq!(frame.len(), 4 + MAX_FRAME_TOTAL_LEN);
         let (_, body) = parse_frame(&frame).unwrap();
-        assert_eq!(decode_relay_request_body(body).unwrap().payload.len(), MAX_RELAY_WIRE_PAYLOAD);
+        assert_eq!(
+            decode_relay_request_body(body).unwrap().payload.len(),
+            MAX_RELAY_WIRE_PAYLOAD
+        );
     }
 
     #[test]

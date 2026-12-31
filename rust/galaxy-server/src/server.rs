@@ -21,13 +21,15 @@ use argon2::password_hash::rand_core::OsRng;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
 use galaxy_proto::{
-    decode_control_request_body, decode_relay_request_body, decode_relay_response_body, encode_control_response,
-    encode_relay_inbound, encode_relay_response, generate_room_code, host_virtual_ip, is_valid_room_code, max_allowed_players,
-    normalize_room_code, sanitize_nickname, sanitize_room_name, seat_from_ip, seat_ip, valid_max_players, valid_password,
-    validate_published_seats, ClientMsg, ErrorCode, MemberInfo, ProtoError, RelayRequest, RelayResponse, RoomInfo, RoomListing,
-    SeatCode, ServerMsg, ALPN, FIRST_GUEST_SEAT, GAME_BUILD, HOST_SEAT, KIND_CONTROL_REQUEST, KIND_RELAY_REQUEST,
-    KIND_RELAY_RESPONSE, MAX_CONTROL_REQUEST_BODY, MAX_RELAY_REQUEST_BODY, MAX_RELAY_RESPONSE_BODY, PROTOCOL_VERSION,
-    RELAY_STATUS_ERROR, RELAY_STATUS_UNAVAILABLE,
+    decode_control_request_body, decode_relay_request_body, decode_relay_response_body,
+    encode_control_response, encode_relay_inbound, encode_relay_response, generate_room_code,
+    host_virtual_ip, is_valid_room_code, max_allowed_players, normalize_room_code,
+    sanitize_nickname, sanitize_room_name, seat_from_ip, seat_ip, valid_max_players,
+    valid_password, validate_published_seats, ClientMsg, ErrorCode, MemberInfo, ProtoError,
+    RelayRequest, RelayResponse, RoomInfo, RoomListing, SeatCode, ServerMsg, ALPN,
+    FIRST_GUEST_SEAT, GAME_BUILD, HOST_SEAT, KIND_CONTROL_REQUEST, KIND_RELAY_REQUEST,
+    KIND_RELAY_RESPONSE, MAX_CONTROL_REQUEST_BODY, MAX_RELAY_REQUEST_BODY, MAX_RELAY_RESPONSE_BODY,
+    PROTOCOL_VERSION, RELAY_STATUS_ERROR, RELAY_STATUS_UNAVAILABLE,
 };
 use quinn::{Connection, Endpoint, RecvStream, SendStream, VarInt};
 use sha2::{Digest, Sha256};
@@ -181,7 +183,10 @@ impl Conn {
             ip,
             conn,
             nickname: Mutex::new(galaxy_proto::DEFAULT_NICKNAME.to_string()),
-            control_bucket: Mutex::new(TokenBucket::new(cfg.control_rate_per_sec, cfg.control_burst as f64)),
+            control_bucket: Mutex::new(TokenBucket::new(
+                cfg.control_rate_per_sec,
+                cfg.control_burst as f64,
+            )),
             control_lock: tokio::sync::Mutex::new(()),
             membership: Mutex::new(None),
         }
@@ -239,7 +244,9 @@ async fn verify_password(password: String, phc: String) -> bool {
         let Ok(parsed) = PasswordHash::new(&phc) else {
             return false;
         };
-        Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok()
+        Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok()
     })
     .await
     .unwrap_or(false)
@@ -259,7 +266,9 @@ fn build_room_info(room: &Room, rs: &RoomState, conn_id: ConnId) -> Option<RoomI
         .map(|slot| MemberInfo {
             seat: slot.seat,
             nickname: slot.nickname.clone(),
-            ip: seat_ip(slot.seat).map(|ip| ip.to_string()).unwrap_or_default(),
+            ip: seat_ip(slot.seat)
+                .map(|ip| ip.to_string())
+                .unwrap_or_default(),
             host: slot.seat == HOST_SEAT,
         })
         .collect();
@@ -315,7 +324,11 @@ fn remove_room_locked(hub: &mut Hub, room: &Arc<Room>) -> Vec<Arc<Conn>> {
     hub.rooms.remove(&room.code);
     let members: Vec<(u8, ConnId)> = {
         let mut rs = lock(&room.state);
-        let members = rs.seats.iter().map(|(seat, slot)| (*seat, slot.conn_id)).collect::<Vec<_>>();
+        let members = rs
+            .seats
+            .iter()
+            .map(|(seat, slot)| (*seat, slot.conn_id))
+            .collect::<Vec<_>>();
         rs.in_flight.clear();
         members
     };
@@ -357,13 +370,17 @@ struct RawHeader {
 /// before reading the body; a hostile length is never used for allocation here.
 async fn read_header(recv: &mut RecvStream) -> std::result::Result<RawHeader, String> {
     let mut len_buf = [0u8; 4];
-    recv.read_exact(&mut len_buf).await.map_err(|e| format!("frame length: {e}"))?;
+    recv.read_exact(&mut len_buf)
+        .await
+        .map_err(|e| format!("frame length: {e}"))?;
     let total = u32::from_le_bytes(len_buf) as usize;
     if total == 0 {
         return Err("invalid zero frame length".to_string());
     }
     let mut kind_buf = [0u8; 1];
-    recv.read_exact(&mut kind_buf).await.map_err(|e| format!("frame kind: {e}"))?;
+    recv.read_exact(&mut kind_buf)
+        .await
+        .map_err(|e| format!("frame kind: {e}"))?;
     Ok(RawHeader {
         kind: kind_buf[0],
         body_len: total - 1,
@@ -373,7 +390,9 @@ async fn read_header(recv: &mut RecvStream) -> std::result::Result<RawHeader, St
 async fn read_body(recv: &mut RecvStream, len: usize) -> std::result::Result<Vec<u8>, String> {
     let mut body = vec![0u8; len];
     if len > 0 {
-        recv.read_exact(&mut body).await.map_err(|e| format!("frame body: {e}"))?;
+        recv.read_exact(&mut body)
+            .await
+            .map_err(|e| format!("frame body: {e}"))?;
     }
     Ok(body)
 }
@@ -406,10 +425,9 @@ enum Admit {
 }
 
 fn admit_connection(hub: &mut Hub, cfg: &Config, ip: IpAddr, now: Instant) -> Admit {
-    let bucket = hub
-        .conn_rate
-        .entry(ip)
-        .or_insert_with(|| TokenBucket::new(cfg.connection_rate_per_sec, cfg.connection_burst as f64));
+    let bucket = hub.conn_rate.entry(ip).or_insert_with(|| {
+        TokenBucket::new(cfg.connection_rate_per_sec, cfg.connection_burst as f64)
+    });
     // The connection-rate limiter applies to new connection attempts, even if
     // they would otherwise be refused for capacity.
     let rate_ok = bucket.try_consume_at(1.0, now);
@@ -440,7 +458,11 @@ fn release_unestablished(state: &AppState, ip: IpAddr) {
     }
 }
 
-async fn accept_loop(state: Arc<AppState>, endpoint: Endpoint, mut shutdown: watch::Receiver<bool>) {
+async fn accept_loop(
+    state: Arc<AppState>,
+    endpoint: Endpoint,
+    mut shutdown: watch::Receiver<bool>,
+) {
     loop {
         tokio::select! {
             biased;
@@ -543,7 +565,10 @@ fn cleanup_connection(state: &Arc<AppState>, conn: &Arc<Conn>) {
             if let Some(room) = hub.rooms.get(&m.room_code).cloned() {
                 if room.host_conn_id == conn.id {
                     guests = remove_room_locked(&mut hub, &room);
-                    state.stats.rooms_closed_host.fetch_add(1, Ordering::Relaxed);
+                    state
+                        .stats
+                        .rooms_closed_host
+                        .fetch_add(1, Ordering::Relaxed);
                     closed_room = Some(room.code.clone());
                 } else {
                     let mut rs = lock(&room.state);
@@ -582,7 +607,12 @@ fn cleanup_connection(state: &Arc<AppState>, conn: &Arc<Conn>) {
 // Stream dispatch
 // ---------------------------------------------------------------------------
 
-async fn handle_stream(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStream, mut recv: RecvStream) {
+async fn handle_stream(
+    state: Arc<AppState>,
+    conn: Arc<Conn>,
+    mut send: SendStream,
+    mut recv: RecvStream,
+) {
     let header = match tokio::time::timeout(REQUEST_READ_TIMEOUT, read_header(&mut recv)).await {
         Ok(Ok(h)) => h,
         _ => {
@@ -595,11 +625,21 @@ async fn handle_stream(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStre
         KIND_CONTROL_REQUEST => {
             if header.body_len > MAX_CONTROL_REQUEST_BODY {
                 state.stats.control_errors.fetch_add(1, Ordering::Relaxed);
-                send_control_error(&mut send, ErrorCode::PayloadTooLarge, "control request exceeds 16 KiB").await;
+                send_control_error(
+                    &mut send,
+                    ErrorCode::PayloadTooLarge,
+                    "control request exceeds 16 KiB",
+                )
+                .await;
                 let _ = recv.stop(VarInt::from_u32(0));
                 return;
             }
-            let body = match tokio::time::timeout(REQUEST_READ_TIMEOUT, read_body(&mut recv, header.body_len)).await {
+            let body = match tokio::time::timeout(
+                REQUEST_READ_TIMEOUT,
+                read_body(&mut recv, header.body_len),
+            )
+            .await
+            {
                 Ok(Ok(b)) => b,
                 _ => {
                     let _ = recv.stop(VarInt::from_u32(0));
@@ -610,7 +650,12 @@ async fn handle_stream(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStre
                 Ok(m) => m,
                 Err(_) => {
                     state.stats.control_errors.fetch_add(1, Ordering::Relaxed);
-                    send_control_error(&mut send, ErrorCode::BadRequest, "malformed control message").await;
+                    send_control_error(
+                        &mut send,
+                        ErrorCode::BadRequest,
+                        "malformed control message",
+                    )
+                    .await;
                     return;
                 }
             };
@@ -623,7 +668,12 @@ async fn handle_stream(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStre
                 let _ = recv.stop(VarInt::from_u32(0));
                 return;
             }
-            let body = match tokio::time::timeout(REQUEST_READ_TIMEOUT, read_body(&mut recv, header.body_len)).await {
+            let body = match tokio::time::timeout(
+                REQUEST_READ_TIMEOUT,
+                read_body(&mut recv, header.body_len),
+            )
+            .await
+            {
                 Ok(Ok(b)) => b,
                 _ => {
                     let _ = recv.stop(VarInt::from_u32(0));
@@ -639,7 +689,8 @@ async fn handle_stream(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStre
                 }
                 Err(_) => {
                     state.stats.relay_invalid.fetch_add(1, Ordering::Relaxed);
-                    send_relay_status(&mut send, RELAY_STATUS_ERROR, "malformed relay request").await;
+                    send_relay_status(&mut send, RELAY_STATUS_ERROR, "malformed relay request")
+                        .await;
                     return;
                 }
             };
@@ -652,7 +703,12 @@ async fn handle_stream(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStre
     }
 }
 
-async fn handle_control(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStream, msg: ClientMsg) {
+async fn handle_control(
+    state: Arc<AppState>,
+    conn: Arc<Conn>,
+    mut send: SendStream,
+    msg: ClientMsg,
+) {
     let msg_name = msg.kind_name();
     state.stats.control_requests.fetch_add(1, Ordering::Relaxed);
     let response = process_control(&state, &conn, msg).await;
@@ -678,8 +734,14 @@ async fn process_control(state: &Arc<AppState>, conn: &Arc<Conn>, msg: ClientMsg
     {
         let mut bucket = lock(&conn.control_bucket);
         if !bucket.try_consume_at(1.0, now) {
-            state.stats.control_rate_limited.fetch_add(1, Ordering::Relaxed);
-            return ServerMsg::error(ErrorCode::RateLimited, "too many control requests; slow down");
+            state
+                .stats
+                .control_rate_limited
+                .fetch_add(1, Ordering::Relaxed);
+            return ServerMsg::error(
+                ErrorCode::RateLimited,
+                "too many control requests; slow down",
+            );
         }
     }
     let (protocol, build) = msg.version();
@@ -701,7 +763,9 @@ async fn process_control(state: &Arc<AppState>, conn: &Arc<Conn>, msg: ClientMsg
             access_key,
             ..
         } => handle_create(state, conn, name, password, max_players, access_key).await,
-        ClientMsg::JoinRoom { code, password, .. } => handle_join(state, conn, code, password).await,
+        ClientMsg::JoinRoom { code, password, .. } => {
+            handle_join(state, conn, code, password).await
+        }
         ClientMsg::ListRooms { .. } => handle_list(state),
         ClientMsg::PublishSeats { seats, .. } => handle_publish(state, conn, seats),
         ClientMsg::RoomStatus { .. } => handle_status(state, conn),
@@ -715,7 +779,10 @@ async fn process_control(state: &Arc<AppState>, conn: &Arc<Conn>, msg: ClientMsg
 // ---------------------------------------------------------------------------
 
 fn banned_message() -> ServerMsg {
-    ServerMsg::error(ErrorCode::Banned, "too many failed attempts; try again later")
+    ServerMsg::error(
+        ErrorCode::Banned,
+        "too many failed attempts; try again later",
+    )
 }
 
 fn check_banned(state: &AppState, ip: IpAddr, now: Instant) -> Option<ServerMsg> {
@@ -747,19 +814,31 @@ fn invalid_credentials(state: &AppState, ip: IpAddr, now: Instant) -> ServerMsg 
     if record_auth_failure(state, ip, now) {
         banned_message()
     } else {
-        ServerMsg::error(ErrorCode::InvalidCredentials, "invalid room code or password")
+        ServerMsg::error(
+            ErrorCode::InvalidCredentials,
+            "invalid room code or password",
+        )
     }
 }
 
 fn create_capacity_error(hub: &Hub, cfg: &Config, ip: IpAddr) -> Option<ServerMsg> {
     if hub.rooms.len() >= cfg.max_rooms {
-        return Some(ServerMsg::error(ErrorCode::Busy, "server room limit reached"));
+        return Some(ServerMsg::error(
+            ErrorCode::Busy,
+            "server room limit reached",
+        ));
     }
     if hub.rooms_per_ip.get(&ip).copied().unwrap_or(0) >= cfg.max_rooms_per_ip {
-        return Some(ServerMsg::error(ErrorCode::RateLimited, "too many rooms hosted from this address"));
+        return Some(ServerMsg::error(
+            ErrorCode::RateLimited,
+            "too many rooms hosted from this address",
+        ));
     }
     if hub.total_members >= cfg.max_total_members {
-        return Some(ServerMsg::error(ErrorCode::Busy, "server member limit reached"));
+        return Some(ServerMsg::error(
+            ErrorCode::Busy,
+            "server member limit reached",
+        ));
     }
     None
 }
@@ -821,9 +900,14 @@ async fn handle_create(
         );
     }
     if !valid_password(&password) {
-        return ServerMsg::error(ErrorCode::BadRequest, "password must be at most 64 characters");
+        return ServerMsg::error(
+            ErrorCode::BadRequest,
+            "password must be at most 64 characters",
+        );
     }
-    if !cfg.create_key.is_empty() && !constant_time_eq(cfg.create_key.as_bytes(), access_key.as_bytes()) {
+    if !cfg.create_key.is_empty()
+        && !constant_time_eq(cfg.create_key.as_bytes(), access_key.as_bytes())
+    {
         let banned = record_auth_failure(state, ip, now);
         debug!(conn = conn.id, peer = %ip, "create room rejected: invalid access key");
         return if banned {
@@ -857,7 +941,10 @@ async fn handle_create(
     if let Some(err) = create_capacity_error(&hub, cfg, ip) {
         return err;
     }
-    let Some(code) = (0..64).map(|_| generate_room_code()).find(|c| !hub.rooms.contains_key(c)) else {
+    let Some(code) = (0..64)
+        .map(|_| generate_room_code())
+        .find(|c| !hub.rooms.contains_key(c))
+    else {
         error!(conn = conn.id, "could not allocate a unique room code");
         return ServerMsg::error(ErrorCode::Internal, "could not allocate a unique room code");
     };
@@ -879,7 +966,10 @@ async fn handle_create(
     });
     let info = {
         let mut rs = lock(&room.state);
-        rs.seats.insert(HOST_SEAT, new_member_slot(conn.id, HOST_SEAT, nickname, cfg));
+        rs.seats.insert(
+            HOST_SEAT,
+            new_member_slot(conn.id, HOST_SEAT, nickname, cfg),
+        );
         build_room_info(&room, &rs, conn.id).expect("host is a member")
     };
     hub.rooms.insert(code.clone(), room);
@@ -902,7 +992,12 @@ async fn handle_create(
     ServerMsg::Room(info)
 }
 
-async fn handle_join(state: &Arc<AppState>, conn: &Arc<Conn>, code: String, password: String) -> ServerMsg {
+async fn handle_join(
+    state: &Arc<AppState>,
+    conn: &Arc<Conn>,
+    code: String,
+    password: String,
+) -> ServerMsg {
     let cfg = &state.cfg;
     let ip = conn.ip;
     let now = Instant::now();
@@ -962,7 +1057,10 @@ async fn handle_join(state: &Arc<AppState>, conn: &Arc<Conn>, code: String, pass
     let (info, seat) = {
         let mut rs = lock(&room_now.state);
         if !rs.seats_ready {
-            return ServerMsg::error(ErrorCode::SeatsNotReady, "room host has not published seat codes yet");
+            return ServerMsg::error(
+                ErrorCode::SeatsNotReady,
+                "room host has not published seat codes yet",
+            );
         }
         let free_seat = (FIRST_GUEST_SEAT..=room_now.max_players)
             .find(|seat| rs.codes.contains_key(seat) && !rs.used_seats.contains(seat));
@@ -970,7 +1068,8 @@ async fn handle_join(state: &Arc<AppState>, conn: &Arc<Conn>, code: String, pass
             return ServerMsg::error(ErrorCode::Full, "room is full");
         };
         rs.used_seats.insert(seat);
-        rs.seats.insert(seat, new_member_slot(conn.id, seat, nickname, cfg));
+        rs.seats
+            .insert(seat, new_member_slot(conn.id, seat, nickname, cfg));
         rs.last_activity = Instant::now();
         let Some(info) = build_room_info(&room_now, &rs, conn.id) else {
             return ServerMsg::error(ErrorCode::Internal, "could not build room state");
@@ -1013,7 +1112,11 @@ fn handle_list(state: &AppState) -> ServerMsg {
         a.name
             .to_ascii_lowercase()
             .cmp(&b.name.to_ascii_lowercase())
-            .then_with(|| a.host.to_ascii_lowercase().cmp(&b.host.to_ascii_lowercase()))
+            .then_with(|| {
+                a.host
+                    .to_ascii_lowercase()
+                    .cmp(&b.host.to_ascii_lowercase())
+            })
     });
     ServerMsg::RoomList { rooms }
 }
@@ -1028,7 +1131,10 @@ fn handle_publish(state: &AppState, conn: &Conn, seats: Vec<SeatCode>) -> Server
         return ServerMsg::error(ErrorCode::NotInRoom, "not in a room");
     };
     if room.host_conn_id != conn.id {
-        return ServerMsg::error(ErrorCode::NotHost, "only the room host can publish seat codes");
+        return ServerMsg::error(
+            ErrorCode::NotHost,
+            "only the room host can publish seat codes",
+        );
     }
     if let Err(e) = validate_published_seats(&seats, room.max_players) {
         return ServerMsg::error(ErrorCode::SeatsInvalid, e);
@@ -1092,7 +1198,10 @@ fn handle_leave(state: &Arc<AppState>, conn: &Arc<Conn>) -> ServerMsg {
         };
         if room.host_conn_id == conn.id {
             guests = remove_room_locked(&mut hub, &room);
-            state.stats.rooms_closed_host.fetch_add(1, Ordering::Relaxed);
+            state
+                .stats
+                .rooms_closed_host
+                .fetch_add(1, Ordering::Relaxed);
             closed_room = Some(room.code.clone());
         } else {
             let mut rs = lock(&room.state);
@@ -1132,20 +1241,37 @@ fn prepare_relay(
     let cfg = &state.cfg;
     let hub = lock(&state.hub);
     let Some(source_conn) = hub.conns.get(&conn.id).cloned() else {
-        state.stats.relay_not_in_room.fetch_add(1, Ordering::Relaxed);
+        state
+            .stats
+            .relay_not_in_room
+            .fetch_add(1, Ordering::Relaxed);
         return Err((RELAY_STATUS_ERROR, "not in a room"));
     };
     let Some(membership) = membership_of(&source_conn) else {
-        state.stats.relay_not_in_room.fetch_add(1, Ordering::Relaxed);
+        state
+            .stats
+            .relay_not_in_room
+            .fetch_add(1, Ordering::Relaxed);
         return Err((RELAY_STATUS_ERROR, "not in a room"));
     };
     let Some(room) = hub.rooms.get(&membership.room_code).cloned() else {
-        state.stats.relay_not_in_room.fetch_add(1, Ordering::Relaxed);
+        state
+            .stats
+            .relay_not_in_room
+            .fetch_add(1, Ordering::Relaxed);
         return Err((RELAY_STATUS_ERROR, "not in a room"));
     };
     let mut rs = lock(&room.state);
-    let Some(source_seat) = rs.seats.values().find(|slot| slot.conn_id == conn.id).map(|slot| slot.seat) else {
-        state.stats.relay_not_in_room.fetch_add(1, Ordering::Relaxed);
+    let Some(source_seat) = rs
+        .seats
+        .values()
+        .find(|slot| slot.conn_id == conn.id)
+        .map(|slot| slot.seat)
+    else {
+        state
+            .stats
+            .relay_not_in_room
+            .fetch_add(1, Ordering::Relaxed);
         return Err((RELAY_STATUS_ERROR, "not in a room"));
     };
     if source_seat == dest_seat {
@@ -1153,18 +1279,27 @@ fn prepare_relay(
         return Err((RELAY_STATUS_ERROR, "cannot relay to self"));
     }
     let Some(target_conn_id) = rs.seats.get(&dest_seat).map(|slot| slot.conn_id) else {
-        state.stats.relay_unavailable.fetch_add(1, Ordering::Relaxed);
+        state
+            .stats
+            .relay_unavailable
+            .fetch_add(1, Ordering::Relaxed);
         return Err((RELAY_STATUS_UNAVAILABLE, "target unavailable"));
     };
     let Some(target_conn) = hub.conns.get(&target_conn_id).cloned() else {
-        state.stats.relay_unavailable.fetch_add(1, Ordering::Relaxed);
+        state
+            .stats
+            .relay_unavailable
+            .fetch_add(1, Ordering::Relaxed);
         return Err((RELAY_STATUS_UNAVAILABLE, "target unavailable"));
     };
 
     // Atomically charge the source's message + byte token buckets.
     let (msg_ok, byte_ok) = {
         let Some(slot) = rs.seats.get_mut(&source_seat) else {
-            state.stats.relay_not_in_room.fetch_add(1, Ordering::Relaxed);
+            state
+                .stats
+                .relay_not_in_room
+                .fetch_add(1, Ordering::Relaxed);
             return Err((RELAY_STATUS_ERROR, "not in a room"));
         };
         let mut msg_bucket = slot.budget_msg;
@@ -1182,14 +1317,22 @@ fn prepare_relay(
         (m, b)
     };
     if !(msg_ok && byte_ok) {
-        state.stats.relay_rate_limited.fetch_add(1, Ordering::Relaxed);
+        state
+            .stats
+            .relay_rate_limited
+            .fetch_add(1, Ordering::Relaxed);
         return Err((RELAY_STATUS_ERROR, "relay rate limit exceeded"));
     }
 
     let src_inflight = rs.in_flight.get(&conn.id).copied().unwrap_or(0);
     let tgt_inflight = rs.in_flight.get(&target_conn_id).copied().unwrap_or(0);
-    if src_inflight >= cfg.relay_max_in_flight_per_member || tgt_inflight >= cfg.relay_max_in_flight_per_target {
-        state.stats.relay_inflight_limited.fetch_add(1, Ordering::Relaxed);
+    if src_inflight >= cfg.relay_max_in_flight_per_member
+        || tgt_inflight >= cfg.relay_max_in_flight_per_target
+    {
+        state
+            .stats
+            .relay_inflight_limited
+            .fetch_add(1, Ordering::Relaxed);
         return Err((RELAY_STATUS_ERROR, "relay concurrency limit exceeded"));
     }
     *rs.in_flight.entry(conn.id).or_insert(0) += 1;
@@ -1241,7 +1384,12 @@ fn charge_relay_response(
     }
 }
 
-async fn handle_relay(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStream, req: RelayRequest) {
+async fn handle_relay(
+    state: Arc<AppState>,
+    conn: Arc<Conn>,
+    mut send: SendStream,
+    req: RelayRequest,
+) {
     state.stats.relay_requests.fetch_add(1, Ordering::Relaxed);
     let now = Instant::now();
     let Some(dest_seat) = seat_from_ip(req.dest_ip) else {
@@ -1254,13 +1402,14 @@ async fn handle_relay(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStrea
         send_relay_status(&mut send, RELAY_STATUS_ERROR, "invalid destination port").await;
         return;
     }
-    let (room, target, source_seat) = match prepare_relay(&state, &conn, req.payload.len(), dest_seat, now) {
-        Ok(v) => v,
-        Err((status, msg)) => {
-            send_relay_status(&mut send, status, msg).await;
-            return;
-        }
-    };
+    let (room, target, source_seat) =
+        match prepare_relay(&state, &conn, req.payload.len(), dest_seat, now) {
+            Ok(v) => v,
+            Err((status, msg)) => {
+                send_relay_status(&mut send, status, msg).await;
+                return;
+            }
+        };
     let target_id = target.id;
     let _guard = InFlightGuard {
         room: room.clone(),
@@ -1280,46 +1429,66 @@ async fn handle_relay(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStrea
     };
 
     let timeout = state.cfg.relay_timeout();
-    let outcome: std::result::Result<RelayResponse, (u8, String)> = match tokio::time::timeout(timeout, async {
-        let (mut tsend, mut trecv) = target
-            .conn
-            .open_bi()
-            .await
-            .map_err(|_| (RELAY_STATUS_UNAVAILABLE, "target unavailable".to_string()))?;
-        tsend
-            .write_all(&inbound)
-            .await
-            .map_err(|_| (RELAY_STATUS_UNAVAILABLE, "target unavailable".to_string()))?;
-        tsend
-            .finish()
-            .map_err(|_| (RELAY_STATUS_UNAVAILABLE, "target unavailable".to_string()))?;
-        let header = read_header(&mut trecv)
-            .await
-            .map_err(|_| (RELAY_STATUS_UNAVAILABLE, "target closed the relay stream".to_string()))?;
-        if header.kind != KIND_RELAY_RESPONSE || header.body_len > MAX_RELAY_RESPONSE_BODY {
-            return Err((RELAY_STATUS_UNAVAILABLE, "target sent an invalid relay response".to_string()));
-        }
-        let body = read_body(&mut trecv, header.body_len)
-            .await
-            .map_err(|_| (RELAY_STATUS_UNAVAILABLE, "target closed the relay stream".to_string()))?;
-        let resp = decode_relay_response_body(&body)
-            .map_err(|_| (RELAY_STATUS_UNAVAILABLE, "target sent an invalid relay response".to_string()))?;
-        Ok(resp)
-    })
-    .await
-    {
-        Ok(inner) => inner,
-        Err(_) => {
-            state.stats.relay_timeouts.fetch_add(1, Ordering::Relaxed);
-            Err((RELAY_STATUS_UNAVAILABLE, "relay target timed out".to_string()))
-        }
-    };
+    let outcome: std::result::Result<RelayResponse, (u8, String)> =
+        match tokio::time::timeout(timeout, async {
+            let (mut tsend, mut trecv) = target
+                .conn
+                .open_bi()
+                .await
+                .map_err(|_| (RELAY_STATUS_UNAVAILABLE, "target unavailable".to_string()))?;
+            tsend
+                .write_all(&inbound)
+                .await
+                .map_err(|_| (RELAY_STATUS_UNAVAILABLE, "target unavailable".to_string()))?;
+            tsend
+                .finish()
+                .map_err(|_| (RELAY_STATUS_UNAVAILABLE, "target unavailable".to_string()))?;
+            let header = read_header(&mut trecv).await.map_err(|_| {
+                (
+                    RELAY_STATUS_UNAVAILABLE,
+                    "target closed the relay stream".to_string(),
+                )
+            })?;
+            if header.kind != KIND_RELAY_RESPONSE || header.body_len > MAX_RELAY_RESPONSE_BODY {
+                return Err((
+                    RELAY_STATUS_UNAVAILABLE,
+                    "target sent an invalid relay response".to_string(),
+                ));
+            }
+            let body = read_body(&mut trecv, header.body_len).await.map_err(|_| {
+                (
+                    RELAY_STATUS_UNAVAILABLE,
+                    "target closed the relay stream".to_string(),
+                )
+            })?;
+            let resp = decode_relay_response_body(&body).map_err(|_| {
+                (
+                    RELAY_STATUS_UNAVAILABLE,
+                    "target sent an invalid relay response".to_string(),
+                )
+            })?;
+            Ok(resp)
+        })
+        .await
+        {
+            Ok(inner) => inner,
+            Err(_) => {
+                state.stats.relay_timeouts.fetch_add(1, Ordering::Relaxed);
+                Err((
+                    RELAY_STATUS_UNAVAILABLE,
+                    "relay target timed out".to_string(),
+                ))
+            }
+        };
 
     let resp = match outcome {
         Ok(resp) => resp,
         Err((status, message)) => {
             if status == RELAY_STATUS_UNAVAILABLE {
-                state.stats.relay_unavailable.fetch_add(1, Ordering::Relaxed);
+                state
+                    .stats
+                    .relay_unavailable
+                    .fetch_add(1, Ordering::Relaxed);
             }
             send_relay_status(&mut send, status, &message).await;
             return;
@@ -1327,12 +1496,20 @@ async fn handle_relay(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStrea
     };
 
     // Target's response also consumes its own budget.
-    if let Err(message) = charge_relay_response(&state, &room, target_id, resp.payload.len(), Instant::now()) {
+    if let Err(message) =
+        charge_relay_response(&state, &room, target_id, resp.payload.len(), Instant::now())
+    {
         if message == "target unavailable" {
-            state.stats.relay_unavailable.fetch_add(1, Ordering::Relaxed);
+            state
+                .stats
+                .relay_unavailable
+                .fetch_add(1, Ordering::Relaxed);
             send_relay_status(&mut send, RELAY_STATUS_UNAVAILABLE, message).await;
         } else {
-            state.stats.relay_rate_limited.fetch_add(1, Ordering::Relaxed);
+            state
+                .stats
+                .relay_rate_limited
+                .fetch_add(1, Ordering::Relaxed);
             send_relay_status(&mut send, RELAY_STATUS_ERROR, message).await;
         }
         return;
@@ -1349,10 +1526,10 @@ async fn handle_relay(state: Arc<AppState>, conn: Arc<Conn>, mut send: SendStrea
     if send.write_all(&frame).await.is_ok() {
         let _ = send.finish();
         state.stats.relay_forwarded.fetch_add(1, Ordering::Relaxed);
-        state
-            .stats
-            .relay_bytes_forwarded
-            .fetch_add((req.payload.len() + resp.payload.len()) as u64, Ordering::Relaxed);
+        state.stats.relay_bytes_forwarded.fetch_add(
+            (req.payload.len() + resp.payload.len()) as u64,
+            Ordering::Relaxed,
+        );
     }
 }
 
@@ -1366,8 +1543,9 @@ fn cleanup_sweep(state: &Arc<AppState>) {
     {
         let mut hub = lock(&state.hub);
         hub.auth.cleanup(now);
-        hub.conn_rate
-            .retain(|_, bucket| now.saturating_duration_since(bucket.last_used()) < Duration::from_secs(600));
+        hub.conn_rate.retain(|_, bucket| {
+            now.saturating_duration_since(bucket.last_used()) < Duration::from_secs(600)
+        });
         if let Some(idle_timeout) = state.cfg.room_idle_timeout() {
             let idle_codes: Vec<String> = hub
                 .rooms
@@ -1385,7 +1563,10 @@ fn cleanup_sweep(state: &Arc<AppState>) {
                 if let Some(room) = hub.rooms.get(&code).cloned() {
                     let mut g = remove_room_locked(&mut hub, &room);
                     guests.append(&mut g);
-                    state.stats.rooms_idle_closed.fetch_add(1, Ordering::Relaxed);
+                    state
+                        .stats
+                        .rooms_idle_closed
+                        .fetch_add(1, Ordering::Relaxed);
                     info!(room = %short_room(&code), "room closed after idle timeout");
                 }
             }
@@ -1505,17 +1686,26 @@ async fn wait_for_shutdown() {
 pub async fn run(cli: Cli) -> Result<()> {
     let cfg = load_config(&cli)?;
     let data_dir = PathBuf::from(&cfg.data_dir);
-    fs::create_dir_all(&data_dir).with_context(|| format!("could not create data dir {}", data_dir.display()))?;
+    fs::create_dir_all(&data_dir)
+        .with_context(|| format!("could not create data dir {}", data_dir.display()))?;
     let cert_path = cfg.cert_path();
     let key_path = cfg.key_path();
-    let identity = ensure_identity(&cert_path, &key_path)
-        .with_context(|| format!("could not load or generate certificate/key ({}, {})", cert_path.display(), key_path.display()))?;
+    let identity = ensure_identity(&cert_path, &key_path).with_context(|| {
+        format!(
+            "could not load or generate certificate/key ({}, {})",
+            cert_path.display(),
+            key_path.display()
+        )
+    })?;
     let server_config = build_quinn_server_config(&identity, &cfg)?;
 
     let bind_addr = cfg.bind_addr(None)?;
-    let endpoint = Endpoint::server(server_config, bind_addr)
-        .with_context(|| format!("could not bind UDP socket on {bind_addr} (is the port already in use?)"))?;
-    let local_addr = endpoint.local_addr().context("could not read bound UDP address")?;
+    let endpoint = Endpoint::server(server_config, bind_addr).with_context(|| {
+        format!("could not bind UDP socket on {bind_addr} (is the port already in use?)")
+    })?;
+    let local_addr = endpoint
+        .local_addr()
+        .context("could not read bound UDP address")?;
     let port = local_addr.port();
     let public_host = if cfg.public_host.trim().is_empty() {
         if local_addr.ip().is_unspecified() {
@@ -1545,9 +1735,10 @@ pub async fn run(cli: Cli) -> Result<()> {
     write_server_info(&data_dir, &info_doc)?;
 
     let (shutdown_tx, _shutdown_rx) = watch::channel(false);
-    let dummy_password_hash = hash_password("galaxy-timing-equalizer-not-a-real-password".to_string())
-        .await
-        .map_err(|e| anyhow::anyhow!("could not initialize Argon2 timing hash: {e}"))?;
+    let dummy_password_hash =
+        hash_password("galaxy-timing-equalizer-not-a-real-password".to_string())
+            .await
+            .map_err(|e| anyhow::anyhow!("could not initialize Argon2 timing hash: {e}"))?;
     let state = Arc::new(AppState {
         cfg: cfg.clone(),
         started: Instant::now(),
@@ -1557,12 +1748,12 @@ pub async fn run(cli: Cli) -> Result<()> {
         dummy_password_hash,
     });
 
-    println!("Galaxy Together server {} listening on UDP {local_addr}", env!("CARGO_PKG_VERSION"));
-    println!("Connection string: {connection_string}");
     println!(
-        "Server info: {}",
-        data_dir.join("server.info").display()
+        "Galaxy Together server {} listening on UDP {local_addr}",
+        env!("CARGO_PKG_VERSION")
     );
+    println!("Connection string: {connection_string}");
+    println!("Server info: {}", data_dir.join("server.info").display());
     info!(
         version = env!("CARGO_PKG_VERSION"),
         udp_bound = %local_addr,
@@ -1593,7 +1784,10 @@ pub async fn run(cli: Cli) -> Result<()> {
     wait_for_shutdown().await;
     info!("shutdown signal received; closing connections");
     let _ = state.shutdown_tx.send(true);
-    endpoint.close(VarInt::from_u32(CLOSE_SERVER_SHUTDOWN), b"server shutting down");
+    endpoint.close(
+        VarInt::from_u32(CLOSE_SERVER_SHUTDOWN),
+        b"server shutting down",
+    );
     let _ = tokio::time::timeout(Duration::from_secs(3), accept_task).await;
     let _ = tokio::time::timeout(Duration::from_secs(1), periodic_task).await;
     log_stats(&state);
@@ -1648,7 +1842,10 @@ mod tests {
             Admit::Ok(id) => assert_eq!(id, 1),
             _ => panic!("first admission should succeed"),
         }
-        assert!(matches!(admit_connection(&mut hub, &cfg, ip1, now), Admit::AtCapacity));
+        assert!(matches!(
+            admit_connection(&mut hub, &cfg, ip1, now),
+            Admit::AtCapacity
+        ));
         // Another IP is fine until the global cap of 2 is reached.
         match admit_connection(&mut hub, &cfg, ip2, now) {
             Admit::Ok(id) => assert_eq!(id, 2),
@@ -1657,13 +1854,25 @@ mod tests {
         // Global cap reached for a third IP. Its first two attempts are limited
         // by capacity (each consumes a connection-rate token).
         let ip3: IpAddr = "203.0.113.3".parse().unwrap();
-        assert!(matches!(admit_connection(&mut hub, &cfg, ip3, now), Admit::AtCapacity));
-        assert!(matches!(admit_connection(&mut hub, &cfg, ip3, now), Admit::AtCapacity));
+        assert!(matches!(
+            admit_connection(&mut hub, &cfg, ip3, now),
+            Admit::AtCapacity
+        ));
+        assert!(matches!(
+            admit_connection(&mut hub, &cfg, ip3, now),
+            Admit::AtCapacity
+        ));
         // ip3's burst of 2 is exhausted, so the third attempt is rate-limited.
-        assert!(matches!(admit_connection(&mut hub, &cfg, ip3, now), Admit::RateLimited));
+        assert!(matches!(
+            admit_connection(&mut hub, &cfg, ip3, now),
+            Admit::RateLimited
+        ));
         // ip1: one admitted + one capacity rejection used its burst; the third
         // attempt is now rate limited.
-        assert!(matches!(admit_connection(&mut hub, &cfg, ip1, now), Admit::RateLimited));
+        assert!(matches!(
+            admit_connection(&mut hub, &cfg, ip1, now),
+            Admit::RateLimited
+        ));
         // Releasing an unestablished admission frees capacity.
         hub.total_conns = 1;
         hub.conns_per_ip.insert(ip2, 0);
@@ -1684,17 +1893,36 @@ mod tests {
         let ip: IpAddr = "198.51.100.1".parse().unwrap();
         assert!(create_capacity_error(&hub, &cfg, ip).is_none());
         let mut hub = hub;
-        hub.rooms.insert("ABCDEFGH".into(), Arc::new(test_room("ABCDEFGH", ip)));
+        hub.rooms
+            .insert("ABCDEFGH".into(), Arc::new(test_room("ABCDEFGH", ip)));
         let err = create_capacity_error(&hub, &cfg, ip).unwrap();
-        assert!(matches!(err, ServerMsg::Error { code: ErrorCode::Busy, .. }));
+        assert!(matches!(
+            err,
+            ServerMsg::Error {
+                code: ErrorCode::Busy,
+                ..
+            }
+        ));
         cfg.max_rooms = 10;
         hub.rooms_per_ip.insert(ip, 1);
         let err = create_capacity_error(&hub, &cfg, ip).unwrap();
-        assert!(matches!(err, ServerMsg::Error { code: ErrorCode::RateLimited, .. }));
+        assert!(matches!(
+            err,
+            ServerMsg::Error {
+                code: ErrorCode::RateLimited,
+                ..
+            }
+        ));
         cfg.max_rooms_per_ip = 10;
         hub.total_members = 2;
         let err = create_capacity_error(&hub, &cfg, ip).unwrap();
-        assert!(matches!(err, ServerMsg::Error { code: ErrorCode::Busy, .. }));
+        assert!(matches!(
+            err,
+            ServerMsg::Error {
+                code: ErrorCode::Busy,
+                ..
+            }
+        ));
     }
 
     fn test_room(code: &str, host_ip: IpAddr) -> Room {
@@ -1721,8 +1949,12 @@ mod tests {
         let cfg = Config::default();
         let room = test_room("ABCDEFGH", "127.0.0.1".parse().unwrap());
         let mut rs = lock(&room.state);
-        rs.seats.insert(HOST_SEAT, new_member_slot(1, HOST_SEAT, "Host".into(), &cfg));
-        rs.seats.insert(2, new_member_slot(2, 2, "Guest".into(), &cfg));
+        rs.seats.insert(
+            HOST_SEAT,
+            new_member_slot(1, HOST_SEAT, "Host".into(), &cfg),
+        );
+        rs.seats
+            .insert(2, new_member_slot(2, 2, "Guest".into(), &cfg));
         rs.codes.insert(2, "2-secret-code".into());
         rs.codes.insert(3, "3-other-code".into());
         rs.seats_ready = true;
@@ -1750,13 +1982,19 @@ mod tests {
         // Simulates the selection rule used by handle_join: lowest published,
         // never-used seat.
         let used: BTreeSet<u8> = [2u8].into_iter().collect();
-        let codes: BTreeMap<u8, String> = [(2, "2-a".to_string()), (3, "3-b".to_string()), (4, "4-c".to_string())]
-            .into_iter()
-            .collect();
-        let free = (FIRST_GUEST_SEAT..=4).find(|seat| codes.contains_key(seat) && !used.contains(seat));
+        let codes: BTreeMap<u8, String> = [
+            (2, "2-a".to_string()),
+            (3, "3-b".to_string()),
+            (4, "4-c".to_string()),
+        ]
+        .into_iter()
+        .collect();
+        let free =
+            (FIRST_GUEST_SEAT..=4).find(|seat| codes.contains_key(seat) && !used.contains(seat));
         assert_eq!(free, Some(3));
         let used_all: BTreeSet<u8> = [2u8, 3, 4].into_iter().collect();
-        let free = (FIRST_GUEST_SEAT..=4).find(|seat| codes.contains_key(seat) && !used_all.contains(seat));
+        let free = (FIRST_GUEST_SEAT..=4)
+            .find(|seat| codes.contains_key(seat) && !used_all.contains(seat));
         assert_eq!(free, None);
     }
 
@@ -1786,7 +2024,10 @@ mod tests {
 
     #[test]
     fn argon2_roundtrip() {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let phc = rt.block_on(hash_password("hunter2".into())).unwrap();
         assert!(phc.starts_with("$argon2id$"));
         assert!(!phc.contains("hunter2"));

@@ -17,8 +17,16 @@ pub struct TokenBucket {
 
 impl TokenBucket {
     pub fn new(rate: f64, burst: f64) -> Self {
-        let capacity = if burst.is_finite() && burst > 0.0 { burst } else { 0.0 };
-        let rate = if rate.is_finite() && rate > 0.0 { rate } else { 0.0 };
+        let capacity = if burst.is_finite() && burst > 0.0 {
+            burst
+        } else {
+            0.0
+        };
+        let rate = if rate.is_finite() && rate > 0.0 {
+            rate
+        } else {
+            0.0
+        };
         Self {
             tokens: capacity,
             capacity,

@@ -61,7 +61,9 @@ impl TestServer {
             }
             if let Ok(Some(status)) = child.try_wait() {
                 let log = std::fs::read_to_string(&log_path).unwrap_or_default();
-                panic!("server exited before writing server.info: {status}\n--- server log ---\n{log}");
+                panic!(
+                    "server exited before writing server.info: {status}\n--- server log ---\n{log}"
+                );
             }
             if Instant::now() > deadline {
                 let log = std::fs::read_to_string(&log_path).unwrap_or_default();
@@ -70,14 +72,23 @@ impl TestServer {
             }
             std::thread::sleep(Duration::from_millis(25));
         };
-        let connection_string = info["connection_string"].as_str().expect("connection_string").to_string();
+        let connection_string = info["connection_string"]
+            .as_str()
+            .expect("connection_string")
+            .to_string();
         let host = info["host"].as_str().expect("host").to_string();
         let port = info["port"].as_u64().expect("port") as u16;
-        let fingerprint = info["fingerprint"].as_str().expect("fingerprint").to_string();
+        let fingerprint = info["fingerprint"]
+            .as_str()
+            .expect("fingerprint")
+            .to_string();
         assert_eq!(info["alpn"], "galaxy-together/1");
         assert_eq!(info["protocol"], 1);
         assert_eq!(info["build"], 766861);
-        assert!(info["bound_addr"].as_str().unwrap().starts_with("127.0.0.1:"));
+        assert!(info["bound_addr"]
+            .as_str()
+            .unwrap()
+            .starts_with("127.0.0.1:"));
         Self {
             child,
             dir,
@@ -97,7 +108,9 @@ impl TestServer {
     }
 
     fn socket_addr(&self) -> SocketAddr {
-        format!("{}:{}", self.host, self.port).parse().expect("socket addr")
+        format!("{}:{}", self.host, self.port)
+            .parse()
+            .expect("socket addr")
     }
 
     fn log_text(&self) -> String {
@@ -115,7 +128,12 @@ impl Drop for TestServer {
 async fn connect(server: &TestServer, nickname: &str) -> GalaxyClient {
     GalaxyClient::connect(server.target(), nickname, T)
         .await
-        .unwrap_or_else(|e| panic!("connect failed: {e}\n--- server log ---\n{}", server.log_text()))
+        .unwrap_or_else(|e| {
+            panic!(
+                "connect failed: {e}\n--- server log ---\n{}",
+                server.log_text()
+            )
+        })
 }
 
 async fn wait_incoming(client: &GalaxyClient, within: Duration) -> IncomingRequest {
@@ -141,7 +159,15 @@ fn publish_host_seats(max_players: u8) -> Vec<SeatCode> {
 }
 
 /// Host creates a room, publishes seats, guest joins. Returns (host, guest, room, guest_room).
-async fn host_and_guest(server: &TestServer, max_players: u8) -> (GalaxyClient, GalaxyClient, galaxy_proto::RoomInfo, galaxy_proto::RoomInfo) {
+async fn host_and_guest(
+    server: &TestServer,
+    max_players: u8,
+) -> (
+    GalaxyClient,
+    GalaxyClient,
+    galaxy_proto::RoomInfo,
+    galaxy_proto::RoomInfo,
+) {
     let host = connect(server, "Host").await;
     let room = host
         .create_room("Test Room", "", max_players, "", T)
@@ -158,7 +184,10 @@ async fn host_and_guest(server: &TestServer, max_players: u8) -> (GalaxyClient, 
         .expect("publish seats");
     assert!(published.seats_ready);
     let guest = connect(server, "Guest").await;
-    let guest_room = guest.join_room(&room.room_code, "", T).await.expect("guest join");
+    let guest_room = guest
+        .join_room(&room.room_code, "", T)
+        .await
+        .expect("guest join");
     assert_eq!(guest_room.my_seat, 2);
     assert_eq!(guest_room.my_ip, "10.77.0.2");
     assert_eq!(guest_room.my_seat_code, "2-seat-code-for-tests");
@@ -184,8 +213,14 @@ async fn connect_hello_ping_list_refresh() {
     assert_eq!(hello.max_members_per_room, 8);
     assert!(!hello.create_key_required);
     assert!(hello.motd.contains("Galaxy"));
-    assert_eq!(client.address().as_deref(), Some(format!("127.0.0.1:{}", server.port).as_str()));
-    assert_eq!(client.fingerprint().as_deref(), Some(server.fingerprint.as_str()));
+    assert_eq!(
+        client.address().as_deref(),
+        Some(format!("127.0.0.1:{}", server.port).as_str())
+    );
+    assert_eq!(
+        client.fingerprint().as_deref(),
+        Some(server.fingerprint.as_str())
+    );
     // The connection string fingerprint matches server.info and the pinned target.
     assert_eq!(server.fingerprint.len(), 64);
     assert!(server.connection_string.ends_with(&server.fingerprint));
@@ -202,11 +237,17 @@ async fn connect_hello_ping_list_refresh() {
     }
     // Not in a room yet: operations that need membership are rejected.
     match client.room_status(T).await {
-        Err(ClientError::Server { code: ErrorCode::NotInRoom, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::NotInRoom,
+            ..
+        }) => {}
         other => panic!("expected NotInRoom, got {other:?}"),
     }
     match client.leave_room(T).await {
-        Err(ClientError::Server { code: ErrorCode::NotInRoom, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::NotInRoom,
+            ..
+        }) => {}
         other => panic!("expected NotInRoom, got {other:?}"),
     }
     // use idempotent disconnect
@@ -225,7 +266,10 @@ async fn connect_hello_ping_list_refresh() {
 async fn create_list_publish_join_and_relay_both_directions() {
     let server = TestServer::start(None);
     let host = connect(&server, "HostNick").await;
-    let created = host.create_room("Relay Room", "", 4, "", T).await.expect("create");
+    let created = host
+        .create_room("Relay Room", "", 4, "", T)
+        .await
+        .expect("create");
     assert_eq!(created.room_name, "Relay Room");
     assert_eq!(created.max_players, 4);
     assert_eq!(created.room_code.len(), 8);
@@ -248,7 +292,10 @@ async fn create_list_publish_join_and_relay_both_directions() {
 
     // creating a second room on the same connection is rejected
     match host.create_room("Second", "", 2, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::AlreadyInRoom, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::AlreadyInRoom,
+            ..
+        }) => {}
         other => panic!("expected AlreadyInRoom, got {other:?}"),
     }
 
@@ -287,7 +334,10 @@ async fn create_list_publish_join_and_relay_both_directions() {
     let host_room = host.room_status(T).await.expect("status");
     assert_eq!(host_room.members.len(), 2);
     match guest.join_room(&created.room_code, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::AlreadyInRoom, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::AlreadyInRoom,
+            ..
+        }) => {}
         other => panic!("expected AlreadyInRoom, got {other:?}"),
     }
 
@@ -305,7 +355,9 @@ async fn create_list_publish_join_and_relay_both_directions() {
         assert_eq!(incoming.source_ip.to_string(), "10.77.0.2");
         assert_eq!(incoming.port, 39771);
         assert_eq!(incoming.data, expected_req);
-        host_side.respond(incoming.id, &expected_resp).expect("respond");
+        host_side
+            .respond(incoming.id, &expected_resp)
+            .expect("respond");
     });
     let got = guest
         .request("10.77.0.1".parse().unwrap(), 39771, &request_payload, T)
@@ -321,7 +373,9 @@ async fn create_list_publish_join_and_relay_both_directions() {
         assert_eq!(incoming.source_ip.to_string(), "10.77.0.1");
         assert_eq!(incoming.port, 40000);
         assert_eq!(incoming.data, b"host asks guest".to_vec());
-        guest_side.respond(incoming.id, b"guest answers host").expect("respond");
+        guest_side
+            .respond(incoming.id, b"guest answers host")
+            .expect("respond");
     });
     let got = host
         .request("10.77.0.2".parse().unwrap(), 40000, b"host asks guest", T)
@@ -332,7 +386,10 @@ async fn create_list_publish_join_and_relay_both_directions() {
 
     // --- a third guest gets seat 3, not the departed seat ---
     let guest2 = connect(&server, "Third").await;
-    let joined2 = guest2.join_room(&created.room_code, "", T).await.expect("third join");
+    let joined2 = guest2
+        .join_room(&created.room_code, "", T)
+        .await
+        .expect("third join");
     assert_eq!(joined2.my_seat, 3);
     assert_eq!(joined2.my_seat_code, "3-seat-code-for-tests");
     assert_eq!(joined2.members.len(), 3);
@@ -341,7 +398,10 @@ async fn create_list_publish_join_and_relay_both_directions() {
     // --- guest leaves: seat is never reused, room stays open ---
     guest2.leave_room(T).await.expect("guest leave");
     match guest2.room_status(T).await {
-        Err(ClientError::Server { code: ErrorCode::NotInRoom, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::NotInRoom,
+            ..
+        }) => {}
         other => panic!("expected NotInRoom after leave, got {other:?}"),
     }
     // host still in room, now 2 members (seat 3 not shown, seat 2 still present)
@@ -349,14 +409,20 @@ async fn create_list_publish_join_and_relay_both_directions() {
     assert_eq!(after_leave.members.len(), 2);
     // The freed seat 3 cannot be taken by a new guest: the next guest gets seat 4.
     let guest3 = connect(&server, "Fourth").await;
-    let joined3 = guest3.join_room(&created.room_code, "", T).await.expect("fourth join");
+    let joined3 = guest3
+        .join_room(&created.room_code, "", T)
+        .await
+        .expect("fourth join");
     assert_eq!(joined3.my_seat, 4, "departed seat 3 must not be reused");
     assert_eq!(joined3.my_seat_code, "4-seat-code-for-tests");
 
     // room is now full for a fifth guest
     let guest4 = connect(&server, "Fifth").await;
     match guest4.join_room(&created.room_code, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::Full, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::Full,
+            ..
+        }) => {}
         other => panic!("expected Full, got {other:?}"),
     }
 
@@ -378,35 +444,56 @@ async fn join_bad_credentials_fail_and_correct_ones_succeed() {
         .create_room("Locked Room", "correct horse battery staple", 4, "", T)
         .await
         .expect("create password room");
-    host.publish_seats(&publish_host_seats(4), T).await.expect("publish");
+    host.publish_seats(&publish_host_seats(4), T)
+        .await
+        .expect("publish");
     let rooms = host.list_rooms(T).await.expect("list");
     assert!(rooms[0].has_password);
 
     let guest = connect(&server, "Guest").await;
     // Unknown room code (valid format) -> generic InvalidCredentials (no existence leak).
-    let err = guest.join_room("ZZZZZZZZ", "whatever", T).await.unwrap_err();
+    let err = guest
+        .join_room("ZZZZZZZZ", "whatever", T)
+        .await
+        .unwrap_err();
     match &err {
-        ClientError::Server { code: ErrorCode::InvalidCredentials, message } => {
+        ClientError::Server {
+            code: ErrorCode::InvalidCredentials,
+            message,
+        } => {
             assert_eq!(message, "invalid room code or password");
         }
         other => panic!("expected InvalidCredentials, got {other:?}"),
     }
     // Correct room code, wrong password -> same generic error.
-    let err = guest.join_room(&room.room_code, "wrong password", T).await.unwrap_err();
+    let err = guest
+        .join_room(&room.room_code, "wrong password", T)
+        .await
+        .unwrap_err();
     match &err {
-        ClientError::Server { code: ErrorCode::InvalidCredentials, message } => {
+        ClientError::Server {
+            code: ErrorCode::InvalidCredentials,
+            message,
+        } => {
             assert_eq!(message, "invalid room code or password");
         }
         other => panic!("expected InvalidCredentials, got {other:?}"),
     }
     // Empty password is also wrong for a protected room.
     match guest.join_room(&room.room_code, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::InvalidCredentials, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::InvalidCredentials,
+            ..
+        }) => {}
         other => panic!("expected InvalidCredentials for empty password, got {other:?}"),
     }
     // Two failures so far? Three now. Default threshold is 5, so correct creds still work.
     let joined = guest
-        .join_room(&room.room_code.to_lowercase(), "correct horse battery staple", T)
+        .join_room(
+            &room.room_code.to_lowercase(),
+            "correct horse battery staple",
+            T,
+        )
         .await
         .expect("correct password join");
     assert_eq!(joined.my_seat, 2);
@@ -415,7 +502,10 @@ async fn join_bad_credentials_fail_and_correct_ones_succeed() {
     // Success cleared the failure counter; another guest can fail once then succeed.
     let guest2 = connect(&server, "Guest2").await;
     match guest2.join_room(&room.room_code, "nope", T).await {
-        Err(ClientError::Server { code: ErrorCode::InvalidCredentials, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::InvalidCredentials,
+            ..
+        }) => {}
         other => panic!("expected InvalidCredentials, got {other:?}"),
     }
     let joined2 = guest2
@@ -426,7 +516,10 @@ async fn join_bad_credentials_fail_and_correct_ones_succeed() {
 
     // A guest in a room cannot join another one.
     match guest.join_room("ZZZZZZZZ", "", T).await {
-        Err(ClientError::Server { code: ErrorCode::AlreadyInRoom, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::AlreadyInRoom,
+            ..
+        }) => {}
         other => panic!("expected AlreadyInRoom, got {other:?}"),
     }
 }
@@ -445,32 +538,56 @@ async fn auth_failures_trigger_temporary_ban_and_create_key_is_required() {
     })));
     let client = connect(&server, "Attempts").await;
     let hello = client.server_hello().unwrap();
-    assert!(hello.create_key_required, "Hello must expose create_key_required");
+    assert!(
+        hello.create_key_required,
+        "Hello must expose create_key_required"
+    );
 
     // Wrong access key: two Unauthorized, the third reaches the threshold -> Banned.
     for attempt in 1..=2 {
         match client.create_room("Room", "", 4, "wrong-key", T).await {
-            Err(ClientError::Server { code: ErrorCode::Unauthorized, .. }) => {}
+            Err(ClientError::Server {
+                code: ErrorCode::Unauthorized,
+                ..
+            }) => {}
             other => panic!("attempt {attempt}: expected Unauthorized, got {other:?}"),
         }
     }
     match client.create_room("Room", "", 4, "wrong-key", T).await {
-        Err(ClientError::Server { code: ErrorCode::Banned, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::Banned,
+            ..
+        }) => {}
         other => panic!("third failure should ban, got {other:?}"),
     }
     // While banned even the correct key / a join is refused.
-    match client.create_room("Room", "", 4, "letmein-server-key", T).await {
-        Err(ClientError::Server { code: ErrorCode::Banned, .. }) => {}
+    match client
+        .create_room("Room", "", 4, "letmein-server-key", T)
+        .await
+    {
+        Err(ClientError::Server {
+            code: ErrorCode::Banned,
+            ..
+        }) => {}
         other => panic!("expected Banned for correct key while banned, got {other:?}"),
     }
     match client.join_room("ABCDEFGH", "", T).await {
-        Err(ClientError::Server { code: ErrorCode::Banned, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::Banned,
+            ..
+        }) => {}
         other => panic!("expected Banned for join while banned, got {other:?}"),
     }
     // Another connection from the same IP is banned too (ban is per IP).
     let other = connect(&server, "Other").await;
-    match other.create_room("Room2", "", 4, "letmein-server-key", T).await {
-        Err(ClientError::Server { code: ErrorCode::Banned, .. }) => {}
+    match other
+        .create_room("Room2", "", 4, "letmein-server-key", T)
+        .await
+    {
+        Err(ClientError::Server {
+            code: ErrorCode::Banned,
+            ..
+        }) => {}
         other => panic!("expected Banned for second connection, got {other:?}"),
     }
 }
@@ -480,11 +597,17 @@ async fn create_key_can_be_empty_for_local_testing() {
     let server = TestServer::start(None);
     let client = connect(&server, "Open").await;
     assert!(!client.server_hello().unwrap().create_key_required);
-    let room = client.create_room("Open Room", "", 2, "", T).await.expect("open create");
+    let room = client
+        .create_room("Open Room", "", 2, "", T)
+        .await
+        .expect("open create");
     assert_eq!(room.my_seat, 1);
     // Any access_key value is ignored when the server has no create_key.
     let client2 = connect(&server, "Open2").await;
-    let room2 = client2.create_room("Open Room 2", "", 2, "ignored-key", T).await.expect("open create 2");
+    let room2 = client2
+        .create_room("Open Room 2", "", 2, "ignored-key", T)
+        .await
+        .expect("open create 2");
     assert_eq!(room2.my_seat, 1);
     assert_ne!(room.room_code, room2.room_code);
 }
@@ -497,70 +620,142 @@ async fn create_key_can_be_empty_for_local_testing() {
 async fn seats_not_ready_room_full_and_publish_permissions() {
     let server = TestServer::start(None);
     let host = connect(&server, "Host").await;
-    let room = host.create_room("Small", "", 2, "", T).await.expect("create 2p");
+    let room = host
+        .create_room("Small", "", 2, "", T)
+        .await
+        .expect("create 2p");
     let guest = connect(&server, "Guest").await;
 
     // No seat codes yet.
     match guest.join_room(&room.room_code, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::SeatsNotReady, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::SeatsNotReady,
+            ..
+        }) => {}
         other => panic!("expected SeatsNotReady, got {other:?}"),
     }
     // Not in a room -> NotInRoom for publish/status.
-    match guest.publish_seats(&[SeatCode { seat: 2, code: "2-x".into() }], T).await {
-        Err(ClientError::Server { code: ErrorCode::NotInRoom, .. }) => {}
+    match guest
+        .publish_seats(
+            &[SeatCode {
+                seat: 2,
+                code: "2-x".into(),
+            }],
+            T,
+        )
+        .await
+    {
+        Err(ClientError::Server {
+            code: ErrorCode::NotInRoom,
+            ..
+        }) => {}
         other => panic!("expected NotInRoom, got {other:?}"),
     }
 
     // Invalid publish sets: wrong seats / missing seats / bad code length.
     let invalid_sets: Vec<Vec<SeatCode>> = vec![
-        vec![SeatCode { seat: 3, code: "3-seat-code".into() }],
+        vec![SeatCode {
+            seat: 3,
+            code: "3-seat-code".into(),
+        }],
         vec![],
-        vec![SeatCode { seat: 2, code: "x".into() }],
-        vec![SeatCode { seat: 2, code: "has space".into() }],
-        vec![SeatCode { seat: 2, code: "2-valid-code".into() }, SeatCode { seat: 2, code: "2-dup".into() }],
+        vec![SeatCode {
+            seat: 2,
+            code: "x".into(),
+        }],
+        vec![SeatCode {
+            seat: 2,
+            code: "has space".into(),
+        }],
+        vec![
+            SeatCode {
+                seat: 2,
+                code: "2-valid-code".into(),
+            },
+            SeatCode {
+                seat: 2,
+                code: "2-dup".into(),
+            },
+        ],
     ];
     for bad in invalid_sets {
         match host.publish_seats(&bad, T).await {
-            Err(ClientError::Server { code: ErrorCode::SeatsInvalid, .. }) => {}
+            Err(ClientError::Server {
+                code: ErrorCode::SeatsInvalid,
+                ..
+            }) => {}
             other => panic!("expected SeatsInvalid for {bad:?}, got {other:?}"),
         }
     }
     // Still not ready after invalid publishes.
     match guest.join_room(&room.room_code, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::SeatsNotReady, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::SeatsNotReady,
+            ..
+        }) => {}
         other => panic!("expected SeatsNotReady, got {other:?}"),
     }
 
     // Valid publish for a 2-player room: only seat 2.
     let published = host
-        .publish_seats(&[SeatCode { seat: 2, code: "2-only-seat".into() }], T)
+        .publish_seats(
+            &[SeatCode {
+                seat: 2,
+                code: "2-only-seat".into(),
+            }],
+            T,
+        )
         .await
         .expect("publish one seat");
     assert!(published.seats_ready);
 
     // Non-host cannot publish.
-    let joined = guest.join_room(&room.room_code, "", T).await.expect("guest join");
+    let joined = guest
+        .join_room(&room.room_code, "", T)
+        .await
+        .expect("guest join");
     assert_eq!(joined.my_seat, 2);
     assert_eq!(joined.my_seat_code, "2-only-seat");
     match guest
-        .publish_seats(&[SeatCode { seat: 2, code: "2-other-code".into() }], T)
+        .publish_seats(
+            &[SeatCode {
+                seat: 2,
+                code: "2-other-code".into(),
+            }],
+            T,
+        )
         .await
     {
-        Err(ClientError::Server { code: ErrorCode::NotHost, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::NotHost,
+            ..
+        }) => {}
         other => panic!("expected NotHost, got {other:?}"),
     }
     // Host cannot silently change seat codes after a guest joined.
     match host
-        .publish_seats(&[SeatCode { seat: 2, code: "2-new-code".into() }], T)
+        .publish_seats(
+            &[SeatCode {
+                seat: 2,
+                code: "2-new-code".into(),
+            }],
+            T,
+        )
         .await
     {
-        Err(ClientError::Server { code: ErrorCode::BadRequest, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::BadRequest,
+            ..
+        }) => {}
         other => panic!("expected BadRequest on re-publish after join, got {other:?}"),
     }
     // Room full: only one guest seat.
     let guest2 = connect(&server, "Guest2").await;
     match guest2.join_room(&room.room_code, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::Full, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::Full,
+            ..
+        }) => {}
         other => panic!("expected Full, got {other:?}"),
     }
 }
@@ -576,29 +771,54 @@ async fn relay_to_non_member_self_and_bad_destinations_rejected() {
     let outsider = connect(&server, "Outsider").await;
 
     // Self-relay.
-    match guest.request("10.77.0.2".parse().unwrap(), 39771, b"self", T).await {
+    match guest
+        .request("10.77.0.2".parse().unwrap(), 39771, b"self", T)
+        .await
+    {
         Err(ClientError::RelayRejected(msg)) => assert!(msg.contains("self"), "msg={msg}"),
         other => panic!("expected self rejection, got {other:?}"),
     }
     // Seat 3 has no member (no guest joined).
-    match guest.request("10.77.0.3".parse().unwrap(), 39771, b"nobody", T).await {
-        Err(ClientError::RelayUnavailable(msg)) => assert!(msg.contains("unavailable"), "msg={msg}"),
+    match guest
+        .request("10.77.0.3".parse().unwrap(), 39771, b"nobody", T)
+        .await
+    {
+        Err(ClientError::RelayUnavailable(msg)) => {
+            assert!(msg.contains("unavailable"), "msg={msg}")
+        }
         other => panic!("expected target unavailable, got {other:?}"),
     }
     // Non-virtual destination IP and virtual IP with invalid seat (10.77.0.9).
-    for bad_ip in ["10.0.0.1", "10.77.0.9", "10.77.0.0", "192.168.1.1", "127.0.0.1"] {
-        match guest.request(bad_ip.parse().unwrap(), 39771, b"bad", T).await {
-            Err(ClientError::RelayRejected(msg)) => assert!(msg.contains("invalid destination"), "ip={bad_ip} msg={msg}"),
+    for bad_ip in [
+        "10.0.0.1",
+        "10.77.0.9",
+        "10.77.0.0",
+        "192.168.1.1",
+        "127.0.0.1",
+    ] {
+        match guest
+            .request(bad_ip.parse().unwrap(), 39771, b"bad", T)
+            .await
+        {
+            Err(ClientError::RelayRejected(msg)) => {
+                assert!(msg.contains("invalid destination"), "ip={bad_ip} msg={msg}")
+            }
             other => panic!("expected invalid destination for {bad_ip}, got {other:?}"),
         }
     }
     // Port 0 is rejected by the client itself.
-    match guest.request("10.77.0.1".parse().unwrap(), 0, b"bad-port", T).await {
+    match guest
+        .request("10.77.0.1".parse().unwrap(), 0, b"bad-port", T)
+        .await
+    {
         Err(ClientError::InvalidArgument(_)) => {}
         other => panic!("expected InvalidArgument for port 0, got {other:?}"),
     }
     // A connected client that is not in any room cannot relay at all.
-    match outsider.request("10.77.0.1".parse().unwrap(), 39771, b"hello", T).await {
+    match outsider
+        .request("10.77.0.1".parse().unwrap(), 39771, b"hello", T)
+        .await
+    {
         Err(ClientError::RelayRejected(msg)) => assert!(msg.contains("not in a room"), "msg={msg}"),
         other => panic!("expected not-in-room rejection, got {other:?}"),
     }
@@ -617,7 +837,10 @@ async fn relay_to_non_member_self_and_bad_destinations_rejected() {
 
     // Client-side oversized payload is rejected before it hits the network (-9 at FFI level).
     let huge = vec![0u8; 4 * 1024 * 1024 + 1];
-    match guest.request("10.77.0.1".parse().unwrap(), 39771, &huge, T).await {
+    match guest
+        .request("10.77.0.1".parse().unwrap(), 39771, &huge, T)
+        .await
+    {
         Err(ClientError::PayloadTooLarge(_)) => {}
         other => panic!("expected PayloadTooLarge, got {other:?}"),
     }
@@ -630,7 +853,11 @@ async fn server_rejects_oversized_frames_on_raw_quinn_streams() {
     let (quic_cfg, _pin) = galaxy_client::build_client_config(server.target().fingerprint).unwrap();
     let endpoint = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
     let conn = endpoint
-        .connect_with(quic_cfg, server.socket_addr(), galaxy_client::SNI_SERVER_NAME)
+        .connect_with(
+            quic_cfg,
+            server.socket_addr(),
+            galaxy_client::SNI_SERVER_NAME,
+        )
         .unwrap()
         .await
         .expect("raw QUIC handshake");
@@ -670,7 +897,9 @@ async fn server_rejects_oversized_frames_on_raw_quinn_streams() {
         let (kind, body) = galaxy_proto::parse_frame(&data).expect("valid control response frame");
         assert_eq!(kind, galaxy_proto::KIND_CONTROL_RESPONSE);
         match galaxy_proto::decode_control_response_body(body).unwrap() {
-            galaxy_proto::ServerMsg::Error { code, .. } => assert_eq!(code, ErrorCode::PayloadTooLarge),
+            galaxy_proto::ServerMsg::Error { code, .. } => {
+                assert_eq!(code, ErrorCode::PayloadTooLarge)
+            }
             other => panic!("expected PayloadTooLarge control error, got {other:?}"),
         }
     }
@@ -714,7 +943,9 @@ async fn server_rejects_oversized_frames_on_raw_quinn_streams() {
         let (kind, body) = galaxy_proto::parse_frame(&data).unwrap();
         assert_eq!(kind, galaxy_proto::KIND_CONTROL_RESPONSE);
         match galaxy_proto::decode_control_response_body(body).unwrap() {
-            galaxy_proto::ServerMsg::Error { code, .. } => assert_eq!(code, ErrorCode::ProtocolMismatch),
+            galaxy_proto::ServerMsg::Error { code, .. } => {
+                assert_eq!(code, ErrorCode::ProtocolMismatch)
+            }
             other => panic!("expected ProtocolMismatch, got {other:?}"),
         }
     }
@@ -751,7 +982,10 @@ async fn relay_flood_is_rate_limited() {
     responder.await.unwrap();
 
     // Second immediate request from the same member exceeds the message bucket.
-    match guest.request("10.77.0.1".parse().unwrap(), 39771, b"second", T).await {
+    match guest
+        .request("10.77.0.1".parse().unwrap(), 39771, b"second", T)
+        .await
+    {
         Err(ClientError::RelayRejected(msg)) => {
             assert!(msg.contains("rate limit"), "unexpected rejection: {msg}");
         }
@@ -759,7 +993,10 @@ async fn relay_flood_is_rate_limited() {
     }
     // Nothing was forwarded to the host for the rejected request.
     tokio::time::sleep(Duration::from_millis(150)).await;
-    assert!(host.poll_incoming().is_none(), "rate-limited request must not reach the target");
+    assert!(
+        host.poll_incoming().is_none(),
+        "rate-limited request must not reach the target"
+    );
 
     // The bucket refills at 2 messages/second; after ~0.5 s one message is
     // available again, so the next request succeeds (and the host, whose own
@@ -771,7 +1008,12 @@ async fn relay_flood_is_rate_limited() {
         host_side.respond(incoming.id, b"refilled-ok").unwrap();
     });
     let got = guest
-        .request("10.77.0.1".parse().unwrap(), 39771, b"third after refill", T)
+        .request(
+            "10.77.0.1".parse().unwrap(),
+            39771,
+            b"third after refill",
+            T,
+        )
         .await
         .expect("request should succeed after tokens refill");
     assert_eq!(got, b"refilled-ok");
@@ -789,11 +1031,19 @@ async fn compression_reduces_large_payloads_and_stats_reflect_it() {
 
     let mut request = Vec::new();
     for i in 0..2500u32 {
-        request.extend_from_slice(format!("GSR1-compressible-request-block-{i:05}-abcdefghijklmnopqrstuvwxyz0123456789;").as_bytes());
+        request.extend_from_slice(
+            format!("GSR1-compressible-request-block-{i:05}-abcdefghijklmnopqrstuvwxyz0123456789;")
+                .as_bytes(),
+        );
     }
     let mut response = Vec::new();
     for i in 0..3500u32 {
-        response.extend_from_slice(format!("GSP1-compressible-response-block-{i:05}-abcdefghijklmnopqrstuvwxyz0123456789;").as_bytes());
+        response.extend_from_slice(
+            format!(
+                "GSP1-compressible-response-block-{i:05}-abcdefghijklmnopqrstuvwxyz0123456789;"
+            )
+            .as_bytes(),
+        );
     }
     assert!(request.len() > 64 * 1024 && response.len() > 64 * 1024);
 
@@ -803,8 +1053,13 @@ async fn compression_reduces_large_payloads_and_stats_reflect_it() {
     let expected_response = response.clone();
     let responder = tokio::spawn(async move {
         let incoming = wait_incoming(&host_side, T).await;
-        assert_eq!(incoming.data, expected_request, "incoming relay data must be decompressed");
-        host_side.respond(incoming.id, &expected_response).expect("respond");
+        assert_eq!(
+            incoming.data, expected_request,
+            "incoming relay data must be decompressed"
+        );
+        host_side
+            .respond(incoming.id, &expected_response)
+            .expect("respond");
     });
     let got = guest
         .request("10.77.0.1".parse().unwrap(), 39771, &request, T)
@@ -818,9 +1073,20 @@ async fn compression_reduces_large_payloads_and_stats_reflect_it() {
     assert_eq!(gs.responses_received, 1);
     assert_eq!(gs.raw_bytes_sent, request.len() as u64);
     assert_eq!(gs.raw_bytes_received, response.len() as u64);
-    assert_eq!(gs.compressed_sent, 1, "guest request should have been compressed");
-    assert_eq!(gs.compressed_received, 1, "host response should have been compressed");
-    assert!(gs.wire_bytes_sent < gs.raw_bytes_sent / 2, "sent wire={} raw={}", gs.wire_bytes_sent, gs.raw_bytes_sent);
+    assert_eq!(
+        gs.compressed_sent, 1,
+        "guest request should have been compressed"
+    );
+    assert_eq!(
+        gs.compressed_received, 1,
+        "host response should have been compressed"
+    );
+    assert!(
+        gs.wire_bytes_sent < gs.raw_bytes_sent / 2,
+        "sent wire={} raw={}",
+        gs.wire_bytes_sent,
+        gs.raw_bytes_sent
+    );
     assert!(
         gs.wire_bytes_received < gs.raw_bytes_received / 2,
         "received wire={} raw={}",
@@ -828,7 +1094,10 @@ async fn compression_reduces_large_payloads_and_stats_reflect_it() {
         gs.raw_bytes_received
     );
     assert_eq!(gs.bytes_saved_sent, gs.raw_bytes_sent - gs.wire_bytes_sent);
-    assert_eq!(gs.bytes_saved_received, gs.raw_bytes_received - gs.wire_bytes_received);
+    assert_eq!(
+        gs.bytes_saved_received,
+        gs.raw_bytes_received - gs.wire_bytes_received
+    );
     assert!(gs.compression_ratio_sent < 0.5);
     assert!(gs.compression_ratio_received < 0.5);
 
@@ -866,7 +1135,10 @@ async fn host_disconnect_closes_room_and_guest_connections() {
     let deadline = Instant::now() + Duration::from_secs(5);
     while guest.is_connected() {
         if Instant::now() >= deadline {
-            panic!("guest connection was not closed after host disconnect\n{}", server.log_text());
+            panic!(
+                "guest connection was not closed after host disconnect\n{}",
+                server.log_text()
+            );
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -875,31 +1147,55 @@ async fn host_disconnect_closes_room_and_guest_connections() {
         RefreshResult::Disconnected => {}
         other => panic!("expected Disconnected refresh, got {other:?}"),
     }
-    match guest.request("10.77.0.1".parse().unwrap(), 39771, b"anyone?", T).await {
+    match guest
+        .request("10.77.0.1".parse().unwrap(), 39771, b"anyone?", T)
+        .await
+    {
         Err(ClientError::Closed) | Err(ClientError::NotConnected) => {}
         other => panic!("expected Closed/NotConnected, got {other:?}"),
     }
     // The room is gone from the listing and its old code no longer works.
     let rooms = watcher.list_rooms(T).await.expect("list after host close");
-    assert!(rooms.is_empty(), "room should be closed, listings: {rooms:?}");
+    assert!(
+        rooms.is_empty(),
+        "room should be closed, listings: {rooms:?}"
+    );
     let newcomer = connect(&server, "Newcomer").await;
     match newcomer.join_room(&room.room_code, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::InvalidCredentials, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::InvalidCredentials,
+            ..
+        }) => {}
         other => panic!("expected InvalidCredentials for closed room code, got {other:?}"),
     }
 
     // Explicit host LeaveRoom also closes the room and guests, but the host
     // connection itself remains usable.
     let host2 = connect(&server, "Host2").await;
-    let room2 = host2.create_room("Second", "", 2, "", T).await.expect("create room 2");
+    let room2 = host2
+        .create_room("Second", "", 2, "", T)
+        .await
+        .expect("create room 2");
     host2
-        .publish_seats(&[SeatCode { seat: 2, code: "2-second-room-seat".into() }], T)
+        .publish_seats(
+            &[SeatCode {
+                seat: 2,
+                code: "2-second-room-seat".into(),
+            }],
+            T,
+        )
         .await
         .expect("publish");
     let guest2 = connect(&server, "Guest2").await;
-    guest2.join_room(&room2.room_code, "", T).await.expect("join room 2");
+    guest2
+        .join_room(&room2.room_code, "", T)
+        .await
+        .expect("join room 2");
     host2.leave_room(T).await.expect("host leave");
-    assert!(host2.is_connected(), "host connection stays up after leaving a room");
+    assert!(
+        host2.is_connected(),
+        "host connection stays up after leaving a room"
+    );
     match host2.refresh(T).await.expect("host refresh") {
         RefreshResult::Connected { in_room: false, .. } => {}
         other => panic!("expected Connected/in_room=false after host leave, got {other:?}"),
@@ -912,7 +1208,10 @@ async fn host_disconnect_closes_room_and_guest_connections() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     // Host can immediately create a new room after a host leave.
-    let room3 = host2.create_room("Third", "", 2, "", T).await.expect("create room 3");
+    let room3 = host2
+        .create_room("Third", "", 2, "", T)
+        .await
+        .expect("create room 3");
     assert_ne!(room3.room_code, room2.room_code);
 }
 
@@ -935,7 +1234,9 @@ async fn tls_pin_mismatch_rejects_connection() {
     match result {
         Err(ClientError::PinMismatch) => {}
         Err(other) => panic!("expected PinMismatch, got {other}"),
-        Ok(_) => panic!("connection must be rejected when the certificate fingerprint does not match"),
+        Ok(_) => {
+            panic!("connection must be rejected when the certificate fingerprint does not match")
+        }
     }
 
     // The valid fingerprint still works against the same server.
@@ -944,7 +1245,9 @@ async fn tls_pin_mismatch_rejects_connection() {
 
     // Unsafe forms (no fingerprint) are rejected as invalid arguments.
     assert!(ConnectTarget::parse(&format!("127.0.0.1:{}", server.port), "").is_err());
-    assert!(ConnectTarget::parse(&format!("galaxy://127.0.0.1:{}#{}", server.port, wrong), "").is_ok());
+    assert!(
+        ConnectTarget::parse(&format!("galaxy://127.0.0.1:{}#{}", server.port, wrong), "").is_ok()
+    );
     // Fingerprint parameter accepts colons/uppercase.
     let spaced: String = server
         .fingerprint
@@ -978,19 +1281,35 @@ async fn idle_room_is_cleaned_up_and_guest_is_disconnected() {
     let deadline = Instant::now() + Duration::from_secs(4);
     while guest.is_connected() {
         if Instant::now() >= deadline {
-            panic!("idle guest connection was not closed\n{}", server.log_text());
+            panic!(
+                "idle guest connection was not closed\n{}",
+                server.log_text()
+            );
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
-    assert!(host.is_connected(), "host connection survives idle room cleanup");
-    match host.refresh(T).await.expect("host refresh after idle cleanup") {
+    assert!(
+        host.is_connected(),
+        "host connection survives idle room cleanup"
+    );
+    match host
+        .refresh(T)
+        .await
+        .expect("host refresh after idle cleanup")
+    {
         RefreshResult::Connected { in_room: false, .. } => {}
         other => panic!("expected host connected but not in room, got {other:?}"),
     }
     let rooms = host.list_rooms(T).await.expect("list");
-    assert!(rooms.iter().all(|r| r.name != room.room_name), "idle room still listed");
+    assert!(
+        rooms.iter().all(|r| r.name != room.room_name),
+        "idle room still listed"
+    );
     // Host can create a fresh room afterwards.
-    let room2 = host.create_room("After Idle", "", 2, "", T).await.expect("create after idle cleanup");
+    let room2 = host
+        .create_room("After Idle", "", 2, "", T)
+        .await
+        .expect("create after idle cleanup");
     assert_ne!(room2.room_code, room.room_code);
 }
 
@@ -1003,7 +1322,10 @@ async fn guest_disconnect_removes_member_but_seat_is_never_reused() {
     let (_server, host) = {
         let server = TestServer::start(None);
         let host = connect(&server, "Host").await;
-        let room = host.create_room("Disconnect Room", "", 4, "", T).await.unwrap();
+        let room = host
+            .create_room("Disconnect Room", "", 4, "", T)
+            .await
+            .unwrap();
         host.publish_seats(&publish_host_seats(4), T).await.unwrap();
         let guest = connect(&server, "Guest").await;
         let joined = guest.join_room(&room.room_code, "", T).await.unwrap();
@@ -1033,12 +1355,18 @@ async fn guest_disconnect_removes_member_but_seat_is_never_reused() {
         // A new guest skips the retired seat 3 and gets seat 4.
         let guest3 = connect(&server, "Guest3").await;
         let joined3 = guest3.join_room(&room_code, "", T).await.unwrap();
-        assert_eq!(joined3.my_seat, 4, "seat 3 must not be reused after a disconnect");
+        assert_eq!(
+            joined3.my_seat, 4,
+            "seat 3 must not be reused after a disconnect"
+        );
         assert_eq!(joined3.my_seat_code, "4-seat-code-for-tests");
         // The room is now full (host + seat 2 + seat 4 active; seat 3 retired).
         let guest4 = connect(&server, "Guest4").await;
         match guest4.join_room(&room_code, "", T).await {
-            Err(ClientError::Server { code: ErrorCode::Full, .. }) => {}
+            Err(ClientError::Server {
+                code: ErrorCode::Full,
+                ..
+            }) => {}
             other => panic!("expected Full, got {other:?}"),
         }
         (server, host)
@@ -1062,7 +1390,10 @@ async fn concurrent_requests_are_supported() {
         for _ in 0..N {
             let incoming = wait_incoming(&host_side, T).await;
             let text = String::from_utf8(incoming.data.clone()).expect("utf8 request");
-            let idx = text.strip_prefix("req-").expect("request prefix").to_string();
+            let idx = text
+                .strip_prefix("req-")
+                .expect("request prefix")
+                .to_string();
             host_side
                 .respond(incoming.id, format!("resp-{idx}").as_bytes())
                 .expect("respond");
@@ -1106,20 +1437,32 @@ async fn control_rpc_rate_limit_triggers() {
     })));
     // connect consumes one control token (Hello); one is left.
     let client = connect(&server, "Chatty").await;
-    client.ping(1, T).await.expect("first control request within burst");
+    client
+        .ping(1, T)
+        .await
+        .expect("first control request within burst");
     // The bucket is now empty for the next ~10 s.
     match client.ping(2, T).await {
-        Err(ClientError::Server { code: ErrorCode::RateLimited, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::RateLimited,
+            ..
+        }) => {}
         other => panic!("expected RateLimited, got {other:?}"),
     }
     match client.list_rooms(T).await {
-        Err(ClientError::Server { code: ErrorCode::RateLimited, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::RateLimited,
+            ..
+        }) => {}
         other => panic!("expected RateLimited for list_rooms, got {other:?}"),
     }
     // Rate limiting does not tear down the connection; refresh (still rate-limited)
     // reports the error rather than disconnecting.
     match client.refresh(T).await {
-        Err(ClientError::Server { code: ErrorCode::RateLimited, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::RateLimited,
+            ..
+        }) => {}
         other => panic!("expected RateLimited for refresh, got {other:?}"),
     }
     assert!(client.is_connected());
@@ -1139,7 +1482,10 @@ async fn per_ip_connection_limit_rejects_extra_connections() {
     let c1 = connect(&server, "One").await;
     let c2 = connect(&server, "Two").await;
     let third = GalaxyClient::connect(server.target(), "Three", Duration::from_secs(2)).await;
-    assert!(third.is_err(), "third connection from the same IP must be refused");
+    assert!(
+        third.is_err(),
+        "third connection from the same IP must be refused"
+    );
     // Closing one connection frees the per-IP slot (server cleanup is asynchronous).
     c1.disconnect();
     drop(c1);
@@ -1151,7 +1497,10 @@ async fn per_ip_connection_limit_rejects_extra_connections() {
             break;
         }
         if Instant::now() >= deadline {
-            panic!("connection slot was not released after disconnect\n{}", server.log_text());
+            panic!(
+                "connection slot was not released after disconnect\n{}",
+                server.log_text()
+            );
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -1166,11 +1515,17 @@ async fn global_room_and_member_limits_are_enforced() {
     let room1 = host1.create_room("One", "", 2, "", T).await.unwrap();
     let host2 = connect(&server, "Host2").await;
     match host2.create_room("Two", "", 2, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::Busy, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::Busy,
+            ..
+        }) => {}
         other => panic!("expected Busy at the global room limit, got {other:?}"),
     }
     host1.leave_room(T).await.unwrap();
-    let room2 = host2.create_room("Two", "", 2, "", T).await.expect("room slot released after host leave");
+    let room2 = host2
+        .create_room("Two", "", 2, "", T)
+        .await
+        .expect("room slot released after host leave");
     assert_ne!(room1.room_code, room2.room_code);
     drop(host1);
 
@@ -1180,28 +1535,48 @@ async fn global_room_and_member_limits_are_enforced() {
     let _room1 = host1.create_room("One", "", 2, "", T).await.unwrap();
     let host2 = connect(&server, "Host2").await;
     match host2.create_room("Two", "", 2, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::RateLimited, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::RateLimited,
+            ..
+        }) => {}
         other => panic!("expected RateLimited at the per-IP room limit, got {other:?}"),
     }
     host1.leave_room(T).await.unwrap();
-    host2.create_room("Two", "", 2, "", T).await.expect("per-IP room slot released");
+    host2
+        .create_room("Two", "", 2, "", T)
+        .await
+        .expect("per-IP room slot released");
 
     // Global member limit (max_total_members=2).
-    let server = TestServer::start(Some(json!({ "max_rooms": 10, "max_members_per_room": 8, "max_total_members": 2 })));
+    let server = TestServer::start(Some(
+        json!({ "max_rooms": 10, "max_members_per_room": 8, "max_total_members": 2 }),
+    ));
     let host1 = connect(&server, "Host1").await;
-    let room = host1.create_room("Two Members", "", 4, "", T).await.unwrap();
-    host1.publish_seats(&publish_host_seats(4), T).await.unwrap();
+    let room = host1
+        .create_room("Two Members", "", 4, "", T)
+        .await
+        .unwrap();
+    host1
+        .publish_seats(&publish_host_seats(4), T)
+        .await
+        .unwrap();
     let guest = connect(&server, "Guest").await;
     let joined = guest.join_room(&room.room_code, "", T).await.unwrap();
     assert_eq!(joined.my_seat, 2);
     let guest2 = connect(&server, "Guest2").await;
     match guest2.join_room(&room.room_code, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::Busy, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::Busy,
+            ..
+        }) => {}
         other => panic!("expected Busy at the global member limit, got {other:?}"),
     }
     let host2 = connect(&server, "Host2").await;
     match host2.create_room("Another", "", 2, "", T).await {
-        Err(ClientError::Server { code: ErrorCode::Busy, .. }) => {}
+        Err(ClientError::Server {
+            code: ErrorCode::Busy,
+            ..
+        }) => {}
         other => panic!("expected Busy for a new room at the member limit, got {other:?}"),
     }
 }
@@ -1215,7 +1590,9 @@ fn cstr(s: &str) -> CString {
 }
 
 fn read_cstr_buf(buf: &[c_char]) -> String {
-    unsafe { CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().into_owned()
+    unsafe { CStr::from_ptr(buf.as_ptr()) }
+        .to_string_lossy()
+        .into_owned()
 }
 
 #[test]
@@ -1281,8 +1658,17 @@ fn ffi_end_to_end_poll_respond_request_and_buffers() {
     assert_eq!(room_code.len(), 8);
 
     // ---- publish seats (JSON input) ----
-    let seats_json = cstr(r#"{"seats":[{"seat":2,"code":"2-ffi-seat-code"},{"seat":3,"code":"3-ffi-seat-code"}]}"#);
-    let rc = ffi::galaxy_client_publish_seats(host, seats_json.as_ptr(), 5000, out.as_mut_ptr(), out.len(), &mut out_len);
+    let seats_json = cstr(
+        r#"{"seats":[{"seat":2,"code":"2-ffi-seat-code"},{"seat":3,"code":"3-ffi-seat-code"}]}"#,
+    );
+    let rc = ffi::galaxy_client_publish_seats(
+        host,
+        seats_json.as_ptr(),
+        5000,
+        out.as_mut_ptr(),
+        out.len(),
+        &mut out_len,
+    );
     assert_eq!(rc, 0, "publish_seats failed: {}", read_cstr_buf(&out));
     let published: Value = serde_json::from_str(&read_cstr_buf(&out)).unwrap();
     assert_eq!(published["room"]["seats_ready"], true);
@@ -1305,7 +1691,15 @@ fn ffi_end_to_end_poll_respond_request_and_buffers() {
     );
     assert_eq!(rc, 0, "guest connect failed: {}", read_cstr_buf(&out));
     let code_c = cstr(&room_code.to_lowercase());
-    let rc = ffi::galaxy_client_join_room(guest, code_c.as_ptr(), empty.as_ptr(), 5000, out.as_mut_ptr(), out.len(), &mut out_len);
+    let rc = ffi::galaxy_client_join_room(
+        guest,
+        code_c.as_ptr(),
+        empty.as_ptr(),
+        5000,
+        out.as_mut_ptr(),
+        out.len(),
+        &mut out_len,
+    );
     assert_eq!(rc, 0, "join_room failed: {}", read_cstr_buf(&out));
     let joined: Value = serde_json::from_str(&read_cstr_buf(&out)).unwrap();
     assert_eq!(joined["connected"], true);
@@ -1373,7 +1767,10 @@ fn ffi_end_to_end_poll_respond_request_and_buffers() {
             break (id, read_cstr_buf(&ip_buf), port, data_buf);
         }
         assert_eq!(rc, 0, "poll_request failed with {rc}");
-        assert!(Instant::now() < deadline, "host never received the guest's relay request");
+        assert!(
+            Instant::now() < deadline,
+            "host never received the guest's relay request"
+        );
         std::thread::sleep(Duration::from_millis(5));
     };
     assert_eq!(incoming_source, "10.77.0.2");
@@ -1434,11 +1831,17 @@ fn ffi_end_to_end_poll_respond_request_and_buffers() {
             break (id, read_cstr_buf(&ip_buf), port, data_buf);
         }
         assert_eq!(rc, 0, "poll_request (guest) failed with {rc}");
-        assert!(Instant::now() < deadline, "guest never received the host's relay request");
+        assert!(
+            Instant::now() < deadline,
+            "guest never received the host's relay request"
+        );
         std::thread::sleep(Duration::from_millis(5));
     };
     assert_eq!(incoming_source, "10.77.0.1");
-    assert_eq!(incoming_port, 40000, "dest_port must be forwarded in the inbound relay frame");
+    assert_eq!(
+        incoming_port, 40000,
+        "dest_port must be forwarded in the inbound relay frame"
+    );
     assert_eq!(incoming_data, req2);
     let rc = ffi::galaxy_client_respond(guest, incoming_id, b"guest-ffi-response".as_ptr(), 18);
     assert_eq!(rc, 0);
@@ -1461,7 +1864,10 @@ fn ffi_end_to_end_poll_respond_request_and_buffers() {
     assert_eq!(stats["responses_received"], 1);
     // Received: the host's request (req2) plus the response to the guest's own
     // earlier request (which was 300 bytes).
-    assert_eq!(stats["raw_bytes_received"], (req2.len() + response.len()) as u64);
+    assert_eq!(
+        stats["raw_bytes_received"],
+        (req2.len() + response.len()) as u64
+    );
 
     // ---- buffer-too-small behaviour for JSON output ----
     let mut tiny = vec![0 as c_char; 4];
@@ -1511,13 +1917,20 @@ fn ffi_end_to_end_poll_respond_request_and_buffers() {
         &mut out_len,
     );
     // Relay status 2 (target unavailable/timeout) maps to -3; the message is last_error.
-    assert_eq!(rc, -3, "relay to empty seat should report target unavailable");
+    assert_eq!(
+        rc, -3,
+        "relay to empty seat should report target unavailable"
+    );
     assert!(out_data.is_null());
     assert_eq!(out_len, 0);
     let mut err_buf = [0 as c_char; 512];
     let n = ffi::galaxy_client_last_error(guest, err_buf.as_mut_ptr(), err_buf.len());
     assert!(n > 0);
-    assert!(read_cstr_buf(&err_buf).contains("target unavailable"), "last_error: {}", read_cstr_buf(&err_buf));
+    assert!(
+        read_cstr_buf(&err_buf).contains("target unavailable"),
+        "last_error: {}",
+        read_cstr_buf(&err_buf)
+    );
 
     // ---- leave room / refresh ----
     let rc = ffi::galaxy_client_leave_room(guest, 5000);
@@ -1542,10 +1955,21 @@ fn ffi_end_to_end_poll_respond_request_and_buffers() {
         &mut out_len,
     );
     assert_eq!(rc, 0);
-    let rc = ffi::galaxy_client_join_room(guest2, code_c.as_ptr(), empty.as_ptr(), 5000, out.as_mut_ptr(), out.len(), &mut out_len);
+    let rc = ffi::galaxy_client_join_room(
+        guest2,
+        code_c.as_ptr(),
+        empty.as_ptr(),
+        5000,
+        out.as_mut_ptr(),
+        out.len(),
+        &mut out_len,
+    );
     assert_eq!(rc, 0, "guest2 join failed: {}", read_cstr_buf(&out));
     let joined2: Value = serde_json::from_str(&read_cstr_buf(&out)).unwrap();
-    assert_eq!(joined2["room"]["my_seat"], 3, "departed seat 2 must not be reused");
+    assert_eq!(
+        joined2["room"]["my_seat"], 3,
+        "departed seat 2 must not be reused"
+    );
     assert_eq!(joined2["room"]["my_seat_code"], "3-ffi-seat-code");
 
     // ---- disconnect / free ----

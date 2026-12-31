@@ -59,7 +59,8 @@ impl StatsCounters {
         self.raw_bytes_sent.fetch_add(raw, Ordering::Relaxed);
         self.wire_bytes_sent.fetch_add(wire, Ordering::Relaxed);
         if raw > wire {
-            self.bytes_saved_sent.fetch_add(raw - wire, Ordering::Relaxed);
+            self.bytes_saved_sent
+                .fetch_add(raw - wire, Ordering::Relaxed);
         }
         if compressed {
             self.compressed_sent.fetch_add(1, Ordering::Relaxed);
@@ -70,14 +71,21 @@ impl StatsCounters {
         self.raw_bytes_received.fetch_add(raw, Ordering::Relaxed);
         self.wire_bytes_received.fetch_add(wire, Ordering::Relaxed);
         if raw > wire {
-            self.bytes_saved_received.fetch_add(raw - wire, Ordering::Relaxed);
+            self.bytes_saved_received
+                .fetch_add(raw - wire, Ordering::Relaxed);
         }
         if compressed {
             self.compressed_received.fetch_add(1, Ordering::Relaxed);
         }
     }
 
-    pub fn snapshot(&self, connected: bool, in_room: bool, incoming_queue: usize, pending_responses: usize) -> ClientStats {
+    pub fn snapshot(
+        &self,
+        connected: bool,
+        in_room: bool,
+        incoming_queue: usize,
+        pending_responses: usize,
+    ) -> ClientStats {
         let g = |a: &AtomicU64| a.load(Ordering::Relaxed);
         let raw_sent = g(&self.raw_bytes_sent);
         let wire_sent = g(&self.wire_bytes_sent);
