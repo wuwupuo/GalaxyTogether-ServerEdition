@@ -1,8 +1,33 @@
-# 缺氧多人联机 | Galaxy Together
+# Galaxy Together 服务器版 | GalaxyNativePreview Server Edition
+
+《缺氧：眼冒金星》多人联机模组 **Galaxy Together** 的服务器化分支：各自开荒、跨星合作，并新增独立的 Rust QUIC 中继服务器、客户端「连接服务器」入口、房间列表/搜索、房间 ID、可选密码与自动席位分配。
+
+- **上游原版仓库**：[xiaoxiaoOvO2659/GalaxyNativePreview](https://github.com/xiaoxiaoOvO2659/GalaxyNativePreview)
+- **上游原版发布**：[V0.3.137](https://github.com/xiaoxiaoOvO2659/GalaxyNativePreview/releases/tag/v0.3.137)
+- **原版玩法与更新说明**：[CHANGELOG-0.3.137.md](CHANGELOG-0.3.137.md) · [安装与联机说明](Coop/native/TRIAL.md)
+- **本仓库定位**：非官方服务器版扩展。保留上游 Steam P2P 联机；把原版直连 TCP 替换为 QUIC/UDP 中心服务器模式；服务器与客户端原生库均使用 Rust；模组界面/游戏逻辑仍为 C#。
+
+## 项目介绍 | About This Fork
+
+上游 **Galaxy Together** 让 2–4 名（5+ 实验性）玩家在《缺氧：眼冒金星》中各自经营小行星，并通过跨星运输、复制人派遣、聊天和协作共同发展。本分支在此基础上增加了“官方服务器”式的联机体验：
+
+| 模块 | 说明 |
+| --- | --- |
+| Rust 服务端 `galaxy-server` | 只监听 UDP 的 QUIC 服务器：房间、密码校验、席位分配、中继、限流、封禁、TLS 1.3 |
+| Rust 客户端原生库 `galaxy_client.dll` | 通过 P/Invoke 提供 QUIC 传输；BBR、zstd 压缩、二进制帧、证书指纹固定、端到端 HMAC |
+| C# 模组 | 新增「连接服务器」大厅：房间列表、搜索房间 ID/名称、自起房间名、2 位字母 + 9 位数字房间 ID、可选密码/无密码直连、自动分配席位 |
+| 安全 | 创建密钥、Argon2id 房间密码、每 IP/每成员限流、认证失败封禁、房间隔离、payload 上限、HMAC 防篡改 |
+| 省流 | QUIC 多路复用 + BBR + zstd + 压缩统计；不使用 TCP |
+
+- 已部署测试服务器：`galaxy://jihuang.youyishe.vip:4433#337b776cf4933cbd38437ed9878e29f8cd123fa69c9aff31e6daddcecc5f4529`
+- 已验证的 Windows 客户端发布包：[release/GalaxyTogether-ServerEdition-0.3.137-windows-x64.zip](release/GalaxyTogether-ServerEdition-0.3.137-windows-x64.zip)
+- 构建说明：[BUILD.md](BUILD.md) · 服务端部署：[docs/SERVER_DEPLOY.md](docs/SERVER_DEPLOY.md) · 设计：[docs/SERVER_DESIGN.md](docs/SERVER_DESIGN.md) · 测试报告：[docs/TEST_REPORT.md](docs/TEST_REPORT.md)
+
+## 上游原版说明 | Upstream
 
 各自开荒，跨星合作。 [更新说明 / Release notes](CHANGELOG-0.3.137.md)
 
-[下载 / Download V0.3.137](https://github.com/xiaoxiaoOvO2659/GalaxyNativePreview/releases/tag/v0.3.137) · [安装与联机说明](Coop/native/TRIAL.md)
+[上游原版下载 / Upstream Download V0.3.137](https://github.com/xiaoxiaoOvO2659/GalaxyNativePreview/releases/tag/v0.3.137) · [安装与联机说明](Coop/native/TRIAL.md)
 
 ## 服务器版（本分支新增）| Dedicated Relay Server Edition
 
@@ -120,9 +145,19 @@ On Windows, install Oxygen Not Included with Spaced Out! through Steam (build 76
 
 Steam 创意工坊 | Steam Workshop: https://steamcommunity.com/sharedfiles/filedetails/?id=3859567349
 
+## 上游与致谢 | Upstream & Credits
+
+- **原版 Galaxy Together**：[xiaoxiaoOvO2659/GalaxyNativePreview](https://github.com/xiaoxiaoOvO2659/GalaxyNativePreview)，原作者 xiaoxiaoOvO2659。
+- 本仓库是基于上游 V0.3.137 源码的非官方服务器版分支，新增 Rust QUIC 服务端、客户端原生传输、服务器大厅 UI 及相关构建/部署文档。
+- 原版 Steam 创意工坊页面：https://steamcommunity.com/sharedfiles/filedetails/?id=3859567349
+- 原版演示视频：https://www.bilibili.com/video/BV1YKSAzzEbR/
+- 原版功能、更新日志与游戏内协议仍归属于上游项目；如本分支与上游存在差异，以本仓库文档为准。
+
 ## 许可证 | License
 
-Copyright (C) 2026 xiaoxiaoOvO2659
+Copyright (C) 2026 xiaoxiaoOvO2659（上游原版）
+
+本分支（服务器版）的修改同样以 GPL-3.0-only 发布，基于上游 GPL-3.0 源码；详见 [LICENSE](LICENSE)。
 
 本次公开的 Galaxy Together V0.3.137 源码采用 [GNU 通用公共许可证第 3 版](LICENSE)（GPL-3.0-only）。此声明仅适用于本次发布的项目源码，不包含游戏、第三方依赖或其他版本的预编译文件。
 
