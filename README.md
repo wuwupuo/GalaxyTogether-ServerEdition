@@ -14,7 +14,7 @@
 - 安全：证书指纹固定、房间密码 Argon2id、可选服务器创建密钥、每 IP/每成员限流、认证失败封禁、房间隔离、payload 上限、端到端 HMAC 防篡改。
 - 省流：QUIC 多路复用 + BBR 拥塞控制 + 二进制帧 + zstd 自动压缩 + 压缩统计；仅 UDP，无 TCP 握手与队头阻塞。
 - 已部署实例：`galaxy://jihuang.youyishe.vip:4433#337b776cf4933cbd38437ed9878e29f8cd123fa69c9aff31e6daddcecc5f4529`（创建密钥请向服务器管理员索取；客户端已通过 `Coop/native/GalaxyServer.txt` 预填）。
-- 详见 [服务器部署与使用](docs/SERVER_DEPLOY.md) 与 [设计说明](docs/SERVER_DESIGN.md)。
+- 构建客户端/服务端见 [BUILD.md](BUILD.md)；服务器部署见 [服务器部署与使用](docs/SERVER_DEPLOY.md)，设计见 [设计说明](docs/SERVER_DESIGN.md)。
 
 注意：服务器不运行游戏模拟，房主仍需在线；v1 服务器房间需满员后开始，且旧版双人 TCP 配对存档暂不支持服务器续玩。Steam P2P 路径保留。
 
