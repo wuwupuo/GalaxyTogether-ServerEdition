@@ -1,0 +1,8 @@
+# Galaxy Together 服务器版：默认服务器连接串。
+# 将本文件复制为 GalaxyServer.txt（同目录），填入服务器启动时打印/写入 server.info 的连接串。
+# 构建脚本会把 GalaxyServer.txt 一并复制到模组输出目录，客户端大厅会自动填入。
+# 也可以不配置此文件，由玩家在「连接服务器」界面手动粘贴连接串。
+#
+# 格式：galaxy://<公网域名或IP>:<UDP端口>#<服务器证书SHA-256指纹>
+# 示例（仅示例，指纹必须替换为实际服务器的）：
+# galaxy://play.example.com:4433#0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef

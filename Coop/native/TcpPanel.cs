@@ -158,6 +158,7 @@ namespace GalaxyCoop.Native
         private void ClearTcp(){
             tcpForm=0;tcpReveal=false;tcpCode=tcpIp=tcpError="";tcpProbe=null;
             tcpAttempt=null;tcpAddresses=null;tcpTarget=null;tcpIndex=0;
+            serverOpen=false;serverError="";
         }
         private void TcpPage(int mode,bool saved){
             ClearTcp();

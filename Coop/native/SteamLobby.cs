@@ -128,6 +128,7 @@ namespace GalaxyCoop.Native
             previousUpdate=entered;
             if(entered>=expires)offered=CSteamID.Nil;
             PollTcp();
+            PollServer();
             if(NativeMod.ClosingRoom)return;
             try
             {

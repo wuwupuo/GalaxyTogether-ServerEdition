@@ -144,7 +144,7 @@ namespace GalaxyCoop.Native {
             returnAfter=Time.realtimeSinceStartup+3f;
             if(!steam)for(int i=me+1;i<Size;i++)if(cards[i]!=null){
                 try{cards[i].Listener=new RoomServer(IPAddress.Any,cards[i].Secret,PairProtocol.MaxPacket,PeerPort(me,i),15000){ReplyWaitMs=45000};}
-                catch(SocketException e){cards[i]=null;fourIssue="好友直连端口不可用 "+PeerPort(me,i)+" · "+e.SocketErrorCode;Show(fourIssue);}
+                catch(IOException e){cards[i]=null;fourIssue="好友直连端口不可用 "+PeerPort(me,i)+" · "+e.Message;Show(fourIssue);}
             }
             Show("正在连接原房间好友。公共资源重连后结算");
             Debug.Log("[Galaxy Peers] activated P"+(me+1));

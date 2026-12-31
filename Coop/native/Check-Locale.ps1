@@ -1,6 +1,6 @@
 # Reject new untranslated labels in the multiplayer panels at build time.
 $catalog = Get-Content -LiteralPath "$PSScriptRoot/Locale.cs" -Raw
-$missing = foreach ($file in 'ViewPanel','FourPanel','FourHistoryPanel','ChatPanel','ColonyPanel','PlayerNames','FourRoom','FourMap','StartMap','PrintCycle','SteamDiagnostics','Adaptive') {
+$missing = foreach ($file in 'ViewPanel','FourPanel','FourHistoryPanel','ChatPanel','ColonyPanel','PlayerNames','FourRoom','FourMap','StartMap','PrintCycle','SteamDiagnostics','Adaptive','ServerPanel') {
     foreach ($line in [IO.File]::ReadLines("$PSScriptRoot/$file.cs")) {
         if ($line -notmatch '\b(Hit|Text|Caption|KeyButton|Band|Label|Button|T)\(') {continue}
         foreach ($match in [regex]::Matches($line,'"([^"\r\n]*[\u4e00-\u9fff][^"\r\n]*)"')) {

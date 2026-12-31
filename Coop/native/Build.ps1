@@ -7,13 +7,39 @@ Assert-OniBuild
 $destination = [IO.Path]::GetFullPath("$nativeSource/../../build/native-coop/GalaxyNativePreview")
 if($PartyLab){$destination=[IO.Path]::GetFullPath("$nativeSource/../../build/party-lab/GalaxyNativePreview")}
 [void][IO.Directory]::CreateDirectory($destination)
+# Server edition: build the Rust QUIC transport (client native library) and ship it
+# next to the managed mod. The game server itself is built separately from rust/.
+$rustRoot = [IO.Path]::GetFullPath("$nativeSource/../../rust")
+if(Test-Path -LiteralPath "$rustRoot/Cargo.toml"){
+    $cargo = Get-Command cargo -ErrorAction SilentlyContinue
+    if(!$cargo -and (Test-Path -LiteralPath "$HOME/.cargo/bin/cargo.exe")){ $cargo = Get-Item -LiteralPath "$HOME/.cargo/bin/cargo.exe" }
+    if(!$cargo){ throw 'Rust cargo is required to build galaxy_client.dll. Install Rust stable and retry.' }
+    Push-Location -LiteralPath $rustRoot
+    $oldTmp = $env:TMP; $oldTemp = $env:TEMP
+    $rustTmp = Join-Path $rustRoot 'tmp'
+    [void][IO.Directory]::CreateDirectory($rustTmp)
+    $env:TMP = $rustTmp; $env:TEMP = $rustTmp
+    try {
+        & $cargo.Source build --release -p galaxy-client-ffi
+        if($LASTEXITCODE){ throw 'galaxy-client-ffi build failed' }
+        $nativeDll = "$rustRoot/target/release/galaxy_client.dll"
+        if(!(Test-Path -LiteralPath $nativeDll)){ throw "Missing $nativeDll" }
+        Copy-Item -LiteralPath $nativeDll -Destination "$destination/galaxy_client.dll" -Force
+        if(Test-Path -LiteralPath "$rustRoot/dist"){
+            Get-ChildItem -LiteralPath "$rustRoot/dist" -Filter '*.dll' | Copy-Item -Destination $destination -Force
+        }
+    } finally { $env:TMP = $oldTmp; $env:TEMP = $oldTemp; Pop-Location }
+}
+if(Test-Path -LiteralPath "$nativeSource/GalaxyServer.txt"){
+    Copy-Item -LiteralPath "$nativeSource/GalaxyServer.txt" -Destination "$destination/GalaxyServer.txt" -Force
+}
 $compiler = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 $references = 'mscorlib','Ionic.Zip','System','System.Core','System.Numerics','netstandard','Unity.TextMeshPro','UnityEngine','UnityEngine.CoreModule',
     'Newtonsoft.Json','FMODUnity','UnityEngine.VideoModule','UnityEngine.TextRenderingModule','UnityEngine.IMGUIModule','UnityEngine.InputLegacyModule','UnityEngine.UI','UnityEngine.UIModule','Assembly-CSharp',
     'Assembly-CSharp-firstpass','0Harmony','com.rlabrecque.steamworks.net' | ForEach-Object { "/reference:$managed/$_.dll" }
 $sources = Resolve-Path -LiteralPath "$nativeSource/NativeMod.cs","$nativeSource/FourMap.cs","$nativeSource/OpeningProgress.cs","$nativeSource/VersionCompatibility.cs","$nativeSource/FourRoom.cs","$nativeSource/FourSave.cs","$nativeSource/FourSync.cs","$nativeSource/ViewPlan.cs","$nativeSource/ViewPanel.cs","$nativeSource/ViewPipe.cs","$nativeSource/LiveChanges.cs","$nativeSource/ChangeScene.cs","$nativeSource/FourHistoryPanel.cs","$nativeSource/FourStore.cs","$nativeSource/FourSky.cs","$nativeSource/FourCommunity.cs","$nativeSource/OfflineAssignment114.cs","$nativeSource/ReplicaCodec115.cs","$nativeSource/ReplicaChoice115.cs","$nativeSource/ReplicaExchange115.cs","$nativeSource/FourAuthority.cs","$nativeSource/FourRecovery.cs","$nativeSource/FourRetry.cs","$nativeSource/FourReclaim.cs","$nativeSource/FourUpgrade.cs","$nativeSource/FourWarp.cs","$nativeSource/FourEnroll.cs","$nativeSource/FourFreight.cs","$nativeSource/FourRelay.cs","$nativeSource/FourContinuity.cs","$nativeSource/FourDirect.cs","$nativeSource/FourPeerResume.cs","$nativeSource/FourPanel.cs","$nativeSource/MapContent.cs","$nativeSource/StartMap.cs","$nativeSource/OpeningCompatibility.cs","$nativeSource/PrintCycle.cs","$nativeSource/StoryDistribution.cs","$nativeSource/StoryLottery.cs","$nativeSource/StartingCrew.cs","$nativeSource/ExtraColony.cs","$nativeSource/OwnerList.cs","$nativeSource/SpecialTransit.cs","$nativeSource/Trial.cs","$nativeSource/SaveVault.cs","$nativeSource/Session.cs","$nativeSource/SteamLobby.cs","$nativeSource/SteamDiagnostics.cs","$nativeSource/RoomPipe.cs","$nativeSource/Adaptive.cs","$nativeSource/Locale.cs","$nativeSource/ModState.cs","$nativeSource/LocalDiagnostics.cs",
     "$nativeSource/SteamPacket.cs","$nativeSource/SteamPath.cs","$nativeSource/WorldProtocol.cs","$nativeSource/ColonyWork.cs",
-    "$nativeSource/PlanetView.cs","$nativeSource/PairProtocol.cs","$nativeSource/PairRoom.cs","$nativeSource/OpeningChat.cs","$nativeSource/ChatPanel.cs","$nativeSource/ColonyPanel.cs","$nativeSource/PlayerNames.cs","$nativeSource/TcpPanel.cs","$nativeSource/Authority.cs",
+    "$nativeSource/PlanetView.cs","$nativeSource/PairProtocol.cs","$nativeSource/PairRoom.cs","$nativeSource/OpeningChat.cs","$nativeSource/ChatPanel.cs","$nativeSource/ColonyPanel.cs","$nativeSource/PlayerNames.cs","$nativeSource/TcpPanel.cs","$nativeSource/ServerNet.cs","$nativeSource/ServerWire.cs","$nativeSource/ServerPanel.cs","$nativeSource/Authority.cs",
     "$nativeSource/PairSelector.cs","$nativeSource/ReadOnly.cs","$nativeSource/ColonyNotices.cs","$nativeSource/Radio.cs","$nativeSource/RadioRoom.cs","$nativeSource/OpeningProtocol.cs","$nativeSource/OpeningHost.cs",
     "$nativeSource/OpeningGuest.cs","$nativeSource/GuestFrontend.cs","$nativeSource/GuestCards.cs","$nativeSource/RoomExit.cs","$nativeSource/QuickReconnect.cs","$nativeSource/SafePair.cs","$nativeSource/SafeHistory.cs","$nativeSource/HistoryMatch.cs","$nativeSource/HistoryOffer.cs","$nativeSource/HistoryPanel.cs","$nativeSource/OwnerStream.cs","$nativeSource/OpeningRoom.cs","$nativeSource/LocalStart.cs","$nativeSource/SoloJoin.cs","$nativeSource/PlanetSync.cs","$nativeSource/Stability.cs","$nativeSource/LiveScene.cs","$nativeSource/BuildingState.cs","$nativeSource/Operations.cs","$nativeSource/DenseScene.cs","$nativeSource/Subscription.cs","$nativeSource/PlanetDelta.cs","$nativeSource/RegionView.cs","$nativeSource/TransferLog.cs","$nativeSource/EventCapture.cs","$nativeSource/PublishRegions.cs","$nativeSource/Assist366.cs","$nativeSource/Assist106.cs","$nativeSource/Assist367.cs","$nativeSource/Team368.cs","$nativeSource/Assist368.cs","$nativeSource/AssistPipes368.cs","$nativeSource/AssistMaterials.cs","$nativeSource/PreviewSteps.cs","$nativeSource/ColonySurvival.cs","$nativeSource/QuietRegion.cs","$nativeSource/StarChart.cs","$nativeSource/StarCells.cs","$nativeSource/Mining.cs","$nativeSource/MiningClock.cs","$nativeSource/OfflinePickup.cs","$nativeSource/OfflineColony.cs","$nativeSource/ArtifactTransfer.cs","$nativeSource/MeteorSync.cs","$nativeSource/StormClock.cs","$nativeSource/ImpactorSync.cs","$nativeSource/StoryMovies.cs","$nativeSource/StorySync.cs","$nativeSource/WorldSites.cs","$nativeSource/SiteObjects.cs","$nativeSource/TearSync.cs","$nativeSource/SkyLedger.cs","$nativeSource/Knowledge.cs","$nativeSource/Freight.cs","$nativeSource/Transit.cs","$nativeSource/Orbital.cs","$nativeSource/Recovery.cs","$nativeSource/Crew.cs","$nativeSource/BionicCrew.cs","$nativeSource/Rocket.cs","$nativeSource/Cabin.cs","$nativeSource/CabinControls.cs","$nativeSource/CabinWork.cs","$nativeSource/FlightMap.cs","$nativeSource/FleetView.cs","$nativeSource/ParkedView.cs","$nativeSource/NetworkView135.cs","$nativeSource/NativeView136.cs","$nativeSource/PreviewObjects136.cs","$nativeSource/ReadOnlyAnimation.cs","$nativeSource/RemoteCrew.cs","$nativeSource/FleetPanel.cs","$nativeSource/Docking.cs","$nativeSource/Boarding.cs","$nativeSource/DockPanel.cs","$nativeSource/CargoItems.cs","$nativeSource/CargoTree.cs","$nativeSource/../src/Wire.cs" |
     Select-Object -ExpandProperty Path

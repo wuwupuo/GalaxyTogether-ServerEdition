@@ -96,6 +96,12 @@ namespace GalaxyCoop.Native {
         GUI.DrawTextureWithTexCoords(area,a.Icon.texture,a.UV,true);
     }
     private void AddressLine(float y){
+        if(ServerNet.InRoom){
+            Text(new Rect(24,y,246,36),"服务器房间码    "+ServerNet.RoomCode,light,15);
+            if(Hit(new Rect(273,y,120,36),CopyText("复制房间码"),tile,light,14))CopyValue(ServerNet.RoomCode,"复制房间码");
+            Text(new Rect(398,y,126,36),"QUIC 已连接",mint,13,TextAnchor.MiddleRight);
+            return;
+        }
         if(fourAddresses==null)fourAddresses=System.Threading.Tasks.Task.Run(()=>LocalAddresses());
         var ips=fourAddresses.Status==System.Threading.Tasks.TaskStatus.RanToCompletion?fourAddresses.Result:null;
         if(ips==null || ips.Length==0){
@@ -130,9 +136,12 @@ namespace GalaxyCoop.Native {
             if(opening && NativeMod.Opening.HasSeat(i))
                 state+="   "+(NativeMod.LobbyPing[i]>0?NativeMod.LobbyPing[i]+" ms":"测量中");
             Text(new Rect(160,top,174,45),state,online || state.StartsWith("已连接")?mint:light,15);
-            string action="复制席位码",key=action+i;
+            string action=ServerNet.InRoom?"复制房间码":"复制席位码",key=action+i;
             if(Hit(new Rect(340,top+5,178,35),CopyText(key)==key?action:"已复制",ink,light,14)){
-                try{NativeMod.ListenSeat(i);CopyValue(codes[i],key);}
+                try{
+                    if(ServerNet.InRoom)CopyValue(ServerNet.RoomCode,key);
+                    else{NativeMod.ListenSeat(i);CopyValue(codes[i],key);}
+                }
                 catch(Exception ex){fourError=ex.Message;}
             }
         }

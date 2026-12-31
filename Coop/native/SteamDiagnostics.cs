@@ -204,8 +204,16 @@ namespace GalaxyCoop.Native {
     }
     private void NumberFields(float y,bool resume){
         if(Hit(new Rect(20,y,247,30),"Steam 房间号",numberEntry?plum:tile,light,14)){LeaveField();numberEntry=true;fourError="";}
-        if(Hit(new Rect(274,y,247,30),"TCP 连接",!numberEntry?plum:tile,light,14)){LeaveField();numberEntry=false;fourError="";}
-        if(!numberEntry){JoinFields(y+35,resume);return;}
+        if(Hit(new Rect(274,y,247,30),"服务器联机",!numberEntry?plum:tile,light,14)){LeaveField();numberEntry=false;fourError="";}
+        if(!numberEntry){
+            if(resume){
+                Text(new Rect(22,y+33,500,70),"旧档续玩暂仅支持 Steam 房间。\n新开服务器房间请返回主菜单「联机大厅」。",muted,14);
+                return;
+            }
+            Text(new Rect(22,y+33,500,30),"连接服务器后创建或加入房间；所有游戏流量走 QUIC/UDP，不再使用 TCP 直连。",muted,14);
+            if(Hit(new Rect(21,y+105,500,37),"打开服务器大厅",mint,ink)){OpenServerPanel();}
+            return;
+        }
         Text(new Rect(22,y+33,500,30),"请房主先点「开放好友并复制房号」，再输入数字房号。",muted,14);
         GUI.SetNextControlName("GTnumber");
         steamNumber=GUI.TextField(new Rect(21,y+66,375,34),steamNumber,20,field);

@@ -1,6 +1,5 @@
 using System;
 using System.Net;
-using System.Net.Sockets;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -8,6 +7,12 @@ using System.Text;
 namespace GalaxyCoop {
     public static class Wire {
         public const int Port=39761;
+
+        // Installed by GalaxyCoop.Native.ServerNet. The server edition has no TCP
+        // transport: every non-Steam exchange goes through QUIC (UDP).
+        public delegate byte[] ServerExchange(IPAddress address,int port,string key,byte[] request,int replyWaitMs,int connectWaitMs);
+        public static ServerExchange Server;
+
         public static IPAddress Address(string text) {
             var ip=IPAddress.Parse(text);
             var b=ip.GetAddressBytes();
@@ -31,6 +36,7 @@ namespace GalaxyCoop {
             using(var rng=RandomNumberGenerator.Create()) rng.GetBytes(n);
             return n;
         }
+        // Legacy framing helpers kept for source compatibility with older tools.
         static byte[] Mac(string secret,byte[] salt,byte[] data){
             var key=Convert.FromBase64String(secret);
             if(key.Length!=32) throw new InvalidDataException("Invalid room key");
@@ -78,31 +84,9 @@ namespace GalaxyCoop {
             }
         }
         internal static byte[] Exchange(IPAddress address,int port,string key,byte[] request,int replyWaitMs=20000,int connectWaitMs=0){
-            using(var c=new TcpClient()){
-                // Shorten only establishment and the server's initial challenge.
-                // The authenticated response can include a slow durable save.
-                c.ReceiveTimeout=connectWaitMs>0?connectWaitMs:20000;c.SendTimeout=replyWaitMs>=45000?15000:5000;c.NoDelay=true;
-                // The socket owns the connection's completion handle. Do not
-                // dispose an IAsyncResult wait handle while a callback can still signal it.
-                var connect=c.ConnectAsync(address,port);
-                try{
-                    if(!connect.Wait(connectWaitMs>0?connectWaitMs:replyWaitMs>=45000?12000:3000)){
-                        connect.ContinueWith(t=>{t.Exception.Handle(_=>true);},
-                            System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
-                        throw new TimeoutException();
-                    }
-                }catch(AggregateException){
-                    connect.GetAwaiter().GetResult(); // preserve SocketException for the retry policy
-                    throw;
-                }
-                var s=c.GetStream();
-                var challenge=Read(s,32);
-                var nonce=Nonce();
-                s.Write(nonce,0,32);
-                Send(s,key,challenge,request);
-                c.ReceiveTimeout=replyWaitMs;
-                return Receive(s,key,nonce,1048576);
-            }
+            var server=Server;
+            if(server==null) throw new IOException("服务器联机组件尚未连接，请先在联机大厅连接服务器");
+            return server(address,port,key,request,replyWaitMs,connectWaitMs);
         }
     }
     public class Frame {

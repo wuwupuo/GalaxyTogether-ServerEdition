@@ -1,0 +1,20 @@
+[package]
+name = "galaxy-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+galaxy-proto = { path = "../galaxy-proto" }
+quinn.workspace = true
+rustls.workspace = true
+tokio.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+hex.workspace = true
+serde.workspace = true
+zstd.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "rt", "net", "time", "sync", "macros", "signal", "io-util", "test-util"] }

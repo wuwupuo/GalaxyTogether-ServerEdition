@@ -171,7 +171,7 @@ namespace GalaxyCoop.Native {
                     if(c.Address==null || now<h.Next)continue;
                     if(h.Listener==null){
                         try{h.Listener=new RoomServer(IPAddress.Any,c.Secret,PairProtocol.MaxPacket,PeerPort(me,i)){ReplyWaitMs=4000};}
-                        catch(SocketException){h.Next=now+5;continue;}
+                        catch(IOException){h.Next=now+5;continue;}
                     }
                     int seat=i;h.Listener.Tick(data=>HostedAnswer(seat,data));continue;
                 }

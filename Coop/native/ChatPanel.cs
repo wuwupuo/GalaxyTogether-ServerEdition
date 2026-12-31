@@ -767,6 +767,7 @@ namespace GalaxyCoop.Native
                 }
                 if(NativeMod.FourSave){FourDashboard();return;}
                 if(front){
+                    if(serverOpen){ServerPanel();return;}
                     for(int i=0;i<2;i++){
                         if(Page(new Rect(16+i*257,52,253,39),i==0?"联机大厅":"存档与恢复",records==(i==1))){
                             records=i==1;ClearTcp();LeaveField();fourError="";
@@ -878,17 +879,9 @@ namespace GalaxyCoop.Native
                 if(NativeMod.SoloChooser(this))return;
             }
             if(!HasLobby && canStart && !NativeMod.HasOpeningTcp && ActionButton(n++,"创建 Steam 房间",!recover))Create();
-            if(!HasLobby && canStart && NativeMod.CanOpenTcpMenu){
-                if(ActionButton(n++,"TCP 开房")){TcpPage(1,false);return;}
-                if(!NativeMod.SoloGame && ActionButton(n++,"TCP 加入")){TcpPage(2,false);return;}
-            }
-            if(recover && otherWays && !HasLobby && canStart){
-                try{
-                    bool host=NativeMod.SavedTcpHost();
-                    if(ActionButton(n++,host?"TCP 开房":"TCP 加入")){TcpPage(host?1:2,true);return;}
-                }catch(Exception e){note=e.GetBaseException().Message;noteUntil=now+3;}
-            }
-            if(NativeMod.TcpPaired && !NativeMod.HasRetry && ActionButton(n++,"断开 TCP"))NativeMod.ConnectionAction();
+            if(!HasLobby && otherWays && !HasLobby && canStart)
+                Text(new Rect(20,270,502,30),"旧版 TCP 直连已停用；请使用 Steam，或在主菜单新开服务器多人房间。",muted,14);
+            if(NativeMod.TcpPaired && !NativeMod.HasRetry && ActionButton(n++,"断开连接"))NativeMod.ConnectionAction();
             if(NativeMod.HasRetry && ActionButton(n++,"停止重连"))NativeMod.ConnectionAction();
             if(IsHost && directScope==0 && !NativeMod.HasRetry && ActionButton(n++,"邀请 Steam 好友",!recover))Invite();
             if(HasLobby && ActionButton(n++,directScope==0?"离开房间":"断开直连")){

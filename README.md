@@ -4,6 +4,19 @@
 
 [下载 / Download V0.3.137](https://github.com/xiaoxiaoOvO2659/GalaxyNativePreview/releases/tag/v0.3.137) · [安装与联机说明](Coop/native/TRIAL.md)
 
+## 服务器版（本分支新增）| Dedicated Relay Server Edition
+
+本分支在原版模组上增加了**中心服务器联机**：
+
+- 新增 Rust 服务端 `galaxy-server`：UDP-only QUIC 服务器，负责房间、鉴权、限流和中继；不监听 TCP。
+- 新增 Rust 客户端原生库 `galaxy_client.dll`：游戏数据与房间控制全部走 **QUIC/UDP + TLS 1.3**，不再使用 TCP 直连。
+- 多人面板新增「连接服务器」：连接后可创建/加入服务器房间；房主创建房间后把 8 位房间码发给好友，好友加入时服务器自动分配席位并连接房主。
+- 安全：证书指纹固定、房间密码 Argon2id、可选服务器创建密钥、每 IP/每成员限流、认证失败封禁、房间隔离、payload 上限、端到端 HMAC 防篡改。
+- 省流：QUIC 多路复用 + 二进制帧 + zstd 自动压缩 + 压缩统计；仅 UDP，无 TCP 握手与队头阻塞。
+- 详见 [服务器部署与使用](docs/SERVER_DEPLOY.md) 与 [设计说明](docs/SERVER_DESIGN.md)。
+
+注意：服务器不运行游戏模拟，房主仍需在线；v1 服务器房间需满员后开始，且旧版双人 TCP 配对存档暂不支持服务器续玩。Steam P2P 路径保留。
+
 Steam P2P 无法连接时会自动尝试 Lobby 备用通道。请所有玩家更新到同一版本。
 
 Start on separate asteroids. Build a colony network together. If Steam P2P fails, the mod tries the Lobby channel automatically. All players should update together.
@@ -26,9 +39,9 @@ You can even convert an existing single-player save into a multiplayer save. Inv
 
 ### 2–4 人常规联机，5 人及以上实验性支持 / 2–4 standard, 5+ experimental
 
-支持 Steam 房间和 TCP 直连。页面演示为双人实机录制。
+支持 Steam 房间和 QUIC 服务器房间；TCP 直连入口已移除。页面演示为双人实机录制。
 
-Host a Steam lobby or connect directly over TCP. The gameplay footage shows a two-player session.
+Host a Steam lobby or a server room over QUIC; direct TCP hosting has been removed. The gameplay footage shows a two-player session.
 
 ### 分星开局 / Separate starting asteroids
 
@@ -60,7 +73,7 @@ Use the multiplayer panel to create a shared rollback point so everyone can retu
 
 Update all clients together and enable Spaced Out! New games use shared gameplay DLC. Existing saves require the packs used by the save.
 
-在主菜单左下角打开「联机」。房主创建 Steam 或 TCP 房间，其他玩家加入。
+在主菜单左下角打开「联机」。房主创建 Steam 房间，或在「连接服务器」中创建服务器房间；其他玩家加入。
 
 Open Multiplayer in the lower-left corner of the main menu. Have one player host a Steam or TCP lobby, then have everyone else join.
 
@@ -86,12 +99,14 @@ Offline play stops automatic connection attempts. Use Reconnect on the Saves tab
 
 ### 源码与构建 | Building from source
 
-- [Coop/native](Coop/native) — 联机 Mod、游戏界面、Steam 和 TCP 通信及构建脚本
+- [Coop/native](Coop/native) — 联机 Mod、游戏界面、Steam 与 QUIC 服务器通信及构建脚本
 - [Coop/src](Coop/src) — 共享通信代码
 - [Coop/multiplayer](Coop/multiplayer) — 可选的多人实验代码
 - [P0/scripts](P0/scripts) — 本地游戏安装检测
+- [rust](rust) — Rust 服务器、客户端原生库与 FFI；部署文件在 [rust/deploy](rust/deploy)
+- [docs](docs) — 服务器设计与部署说明
 
-在 Windows 上安装 Steam 版《缺氧》及《眼冒金星》，使用游戏构建 766861 和 PowerShell 7.2 以上版本。进入仓库根目录运行以下命令。游戏程序集从本机安装目录引用。
+在 Windows 上安装 Steam 版《缺氧》及《眼冒金星》，使用游戏构建 766861、PowerShell 7.2 以上版本和 Rust stable。进入仓库根目录运行以下命令。游戏程序集从本机安装目录引用；构建脚本会同时编译并复制 `galaxy_client.dll`。
 
 On Windows, install Oxygen Not Included with Spaced Out! through Steam (build 766861). Run the following command in PowerShell 7.2 or later from the repository root.
 

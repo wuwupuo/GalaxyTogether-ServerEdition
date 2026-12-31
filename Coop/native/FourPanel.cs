@@ -314,8 +314,8 @@ namespace GalaxyCoop.Native
                         if(host){
                             Band(244,"重新建房","Steam 好友可自动重连");
                             if(Hit(new Rect(17,288,252,40),"创建 Steam 房间",tile,light)){createFour=true;Create();if(!working)createFour=false;}
-                            if(Hit(new Rect(274,288,252,40),"创建 TCP 房间",tile,light)){NativeMod.BeginFour(true);fourError="";}
-                            Text(new Rect(26,346,486,62),"建房后即可改派星球，队友无需全部在线。",muted,14);
+                            Text(new Rect(274,288,252,40),"服务器续玩暂未开放",muted,14,TextAnchor.MiddleCenter);
+                            Text(new Rect(26,346,486,62),"新开服务器房间请返回主菜单「联机大厅」；旧档续玩暂用 Steam。",muted,14);
                         }else{
                             NumberFields(233,true);
                             if(m.FourHomes.Length>=3 && Hit(new Rect(21,383,245,35),"房主离线时与好友直连",tile,light,14)){

@@ -1,0 +1,38 @@
+[package]
+name = "galaxy-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "galaxy-server"
+path = "src/main.rs"
+
+[lib]
+name = "galaxy_server"
+path = "src/lib.rs"
+
+[dependencies]
+galaxy-proto = { path = "../galaxy-proto" }
+quinn.workspace = true
+rustls.workspace = true
+rustls-pemfile.workspace = true
+rcgen.workspace = true
+tokio.workspace = true
+sha2.workspace = true
+hex.workspace = true
+argon2.workspace = true
+subtle.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+galaxy-client = { path = "../galaxy-client" }
+ffi = { package = "galaxy-client-ffi", path = "../galaxy-client-ffi" }
+tempfile.workspace = true
+serde_json.workspace = true

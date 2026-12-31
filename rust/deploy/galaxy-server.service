@@ -1,0 +1,51 @@
+[Unit]
+Description=Galaxy Together QUIC relay/room server (UDP only)
+Documentation=https://example.invalid/galaxy-together
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Create a dedicated system user first:
+#   useradd --system --home-dir /var/lib/galaxy --shell /usr/sbin/nologin galaxy
+User=galaxy
+Group=galaxy
+ExecStart=/usr/local/bin/galaxy-server --config /etc/galaxy/server.json --data-dir /var/lib/galaxy
+Restart=on-failure
+RestartSec=3
+
+# Only the data directory (certificate, key, server.info) is writable.
+StateDirectory=galaxy
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/galaxy
+Environment=RUST_LOG=info
+
+# ---- hardening ----
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectProc=invisible
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+LimitNOFILE=65536
+LimitNPROC=512
+
+[Install]
+WantedBy=multi-user.target

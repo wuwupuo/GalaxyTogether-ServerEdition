@@ -2,9 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
-using System.Net.Sockets;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace GalaxyCoop.Native
 {
@@ -160,110 +157,81 @@ namespace GalaxyCoop.Native
 
     internal sealed class RoomServer : IDisposable
     {
-        private sealed class Request
-        {
-            internal IPAddress Address;
-            internal byte[] Bytes;
-            internal readonly TaskCompletionSource<byte[]> Result = new TaskCompletionSource<byte[]>();
-        }
-
-        private readonly TcpListener listener;
         private readonly string secret;
         private readonly int maxRequest;
-        private readonly int socketWaitMs;
-        // The worker accepts one client at a time. Expired requests are
-        // removed even when the game thread is still saving.
-        private Request pending;
-        internal volatile int ReplyWaitMs=15000;
+        private readonly int port;
+        private readonly ServerWire.ReplayCache replay = new ServerWire.ReplayCache();
+        // Legacy field retained for callers; server-mode replies are bounded by the
+        // native transport timeout and the server's relay timeout.
+        internal volatile int ReplyWaitMs = 15000;
         private volatile bool closed;
 
         internal RoomServer(IPAddress address, string secret, int maxRequest = 96, int port = Session.Port, int socketWaitMs = 5000)
         {
-            this.socketWaitMs=socketWaitMs;
+            if (string.IsNullOrEmpty(secret)) throw new InvalidDataException("房间密钥不能为空");
             this.secret = secret;
             this.maxRequest = maxRequest;
-            listener = new TcpListener(address, port);
-            listener.Start(4);
-            new Thread(Run) { IsBackground = true, Name = "Galaxy native room" }.Start();
+            this.port = port;
+            // No TcpListener: register a virtual port with the QUIC transport.
+            ServerNet.RegisterListener(port, secret);
         }
 
-        internal int BoundPort { get { return ((IPEndPoint)listener.LocalEndpoint).Port; } }
+        internal int BoundPort { get { return port; } }
 
-        // This read-only probe uses the same authenticated framing as gameplay.
-        // Never dispatch a probe as a player command or reserve the guest seat.
+        // Read-only probe uses the same authenticated envelope as gameplay.
         internal IPAddress RemoteAddress;
         internal string JoinLabel;
-        internal static readonly byte[] JoinProbe=System.Text.Encoding.ASCII.GetBytes("GT-ROOM?");
+        internal static readonly byte[] JoinProbe = System.Text.Encoding.ASCII.GetBytes("GT-ROOM?");
 
         internal void Tick(Func<byte[], byte[]> dispatch)
         {
-            var request=Interlocked.Exchange(ref pending,null);
-            if (!closed && request!=null && !request.Result.Task.IsCompleted)
+            if (closed) return;
+            ServerNet.ServerRequest request;
+            if (!ServerNet.TryTakeRequest(port, out request) || request == null) return;
+            IPAddress source;
+            if (!IPAddress.TryParse(request.SourceIp, out source)) { ServerNet.RespondEmpty(request.Id); return; }
+            byte[] payload;
+            byte[] requestNonce;
+            try
             {
-                try {
-                    RemoteAddress=request.Address;
-                    if(JoinLabel!=null && ArrayEquals(request.Bytes,JoinProbe))
-                        request.Result.TrySetResult(System.Text.Encoding.ASCII.GetBytes(JoinLabel));
-                    else request.Result.TrySetResult(dispatch(request.Bytes));
-                }
-                catch
-                {
-                    request.Result.TrySetResult(Session.Failure("Host stopped processing orders"));
-                    throw;
-                }
+                payload = ServerWire.OpenRequest(secret, request.Envelope, maxRequest, replay, out requestNonce);
+            }
+            catch (InvalidDataException)
+            {
+                // Bad key, stale timestamp, replay or malformed envelope: never let
+                // unauthenticated traffic reach game code or tear down the host room.
+                ServerNet.RespondEmpty(request.Id);
+                return;
+            }
+            RemoteAddress = source;
+            byte[] reply;
+            try
+            {
+                if (JoinLabel != null && ArrayEquals(payload, JoinProbe))
+                    reply = System.Text.Encoding.ASCII.GetBytes(JoinLabel);
+                else
+                    reply = dispatch(payload);
+                ServerNet.Respond(request.Id, ServerWire.SealResponse(secret, requestNonce, reply));
+            }
+            catch
+            {
+                ServerNet.RespondEmpty(request.Id);
+                throw;
             }
         }
 
-        private static bool ArrayEquals(byte[] a,byte[] b){
-            if(a.Length!=b.Length)return false;
-            for(int i=0;i<a.Length;i++)if(a[i]!=b[i])return false;
-            return true;
-        }
-
-        private void Run()
+        private static bool ArrayEquals(byte[] a, byte[] b)
         {
-            while (!closed)
-            {
-                try
-                {
-                    using (var client = listener.AcceptTcpClient())
-                    {
-                        client.NoDelay = true;
-                        client.ReceiveTimeout = client.SendTimeout = socketWaitMs;
-                        // A peer can reset immediately after accept, before GetStream.
-                        var remote=client.Client.RemoteEndPoint as IPEndPoint;
-                        if(remote==null)continue;
-                        NetworkStream stream;
-                        try{stream=client.GetStream();}
-                        catch(InvalidOperationException){continue;}
-                        byte[] nonce = Wire.Nonce();
-                        stream.Write(nonce, 0, nonce.Length);
-                        byte[] responseNonce = Wire.Read(stream, 32);
-                        var request = new Request { Address=remote.Address, Bytes = Wire.Receive(stream, secret, nonce, maxRequest) };
-                        Interlocked.Exchange(ref pending,request);
-                        if (closed || !request.Result.Task.Wait(ReplyWaitMs)){
-                            Interlocked.CompareExchange(ref pending,null,request);
-                            request.Result.TrySetCanceled();
-                            continue;
-                        }
-                        // A torn-down TCP connection must not produce an old
-                        // room's error packet in the next paired session.
-                        if(!closed)Wire.Send(stream, secret, responseNonce, request.Result.Task.Result);
-                    }
-                }
-                catch (InvalidDataException) { }
-                catch (IOException) { }
-                catch (SocketException) { }
-                catch (InvalidOperationException) { if (!closed) throw; }
-            }
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
         }
 
         public void Dispose()
         {
+            if (closed) return;
             closed = true;
-            listener.Stop();
-            var request=Interlocked.Exchange(ref pending,null);
-            if(request!=null)request.Result.TrySetResult(Session.Failure("Room closed"));
+            ServerNet.UnregisterListener(port);
         }
     }
 }

@@ -249,13 +249,15 @@ namespace GalaxyCoop.Native
             if(Opening!=null || FourActive || PairConfigured || (Game.Instance!=null && !resume) || openingGuest!=null || host!=null || guest!=null)
                 throw new InvalidOperationException("请先回到主菜单并关闭其他房间");
             try{
-                if(!resume)RoomSize=OpeningProtocol.SeatCapacity;
+                if(!resume)RoomSize=ServerNet.InRoom?Math.Min(8,ServerNet.MaxPlayers):OpeningProtocol.SeatCapacity;
                 if(tcp){
                     fourServers=new RoomServer[Seats-1];FourCodes=new string[Seats-1];
                     for(int i=0;i<FourCodes.Length;i++){
                         var key=reuseCodes==null?Convert.ToBase64String(Wire.Nonce()):reuseCodes[i].Substring(reuseCodes[i].IndexOf('-')+1).Replace('-','+').Replace('_','/')+"=";
                         FourCodes[i]=reuseCodes==null?SeatPrefix(i+2,i+2)+"-"+key.TrimEnd('=').Replace('+','-').Replace('/','_'):reuseCodes[i];
-                        if(resume || i<3)ListenSeat(i);
+                        // Server rooms listen on every seat up front; the server
+                        // assigns guests to seats and needs a reachable virtual port.
+                        if(ServerNet.InRoom || resume || i<3)ListenSeat(i);
                     }
                 }
                 FourHost=true;fourIssue=safetyIssue=null;
@@ -372,7 +374,22 @@ namespace GalaxyCoop.Native
             }else{fourPlaying=true;four.Connect();}
             FourGuest=true;
         }
+        // Called by the server lobby after a room has been created on the server.
+        internal static void BeginServerFour(){
+            if(!ServerNet.InRoom || !ServerNet.IsHost)throw new InvalidOperationException("请先在服务器创建房间");
+            if(ServerNet.MaxPlayers<2 || ServerNet.MaxPlayers>8)throw new InvalidDataException("服务器房间人数必须在 2 到 8 之间");
+            BeginFour(true);
+            try{ServerNet.PublishSeats(FourCodes,ServerNet.MaxPlayers);}
+            catch{EndFour();throw;}
+        }
+        internal static void JoinServerFour(){
+            if(!ServerNet.InRoom || ServerNet.IsHost)throw new InvalidOperationException("请先加入服务器房间");
+            if(string.IsNullOrEmpty(ServerNet.HostIp) || string.IsNullOrEmpty(ServerNet.MySeatCode))
+                throw new InvalidDataException("服务器尚未分配席位，请稍后重试");
+            JoinFour(ServerNet.HostIp,ServerNet.MySeatCode,null);
+        }
         internal static void EndFour(){
+            try{ServerNet.OnGameEnded();}catch(Exception){}
             Array.Clear(visitors,0,visitors.Length);
             ClearRoomHint();
             if(fourServers!=null)foreach(var listener in fourServers)if(listener!=null)listener.Dispose();
@@ -552,6 +569,10 @@ namespace GalaxyCoop.Native
         private void RequestLobbyStart(){
             if(!NativeMod.FourHost || NativeMod.Opening==null || NativeMod.Opening.Common!=0)return;
             pendingPlayers=NativeMod.Opening.JoinedGuests();
+            if(ServerNet.InRoom && pendingPlayers.Length+1<ServerNet.MaxPlayers){
+                fourError="服务器房间需满员后才能开始；请等待好友加入，或关闭房间后改用更小人数。";
+                return;
+            }
             startPending=true;
         }
         private void RunLobbyStart(){
@@ -579,6 +600,10 @@ namespace GalaxyCoop.Native
         }
         private void FourPanel(){
             bool active=NativeMod.FourActive || HasLobby || working;
+            if(serverOpen){
+                if(active)serverOpen=false;
+                else{ServerPanel();return;}
+            }
             float top=active?58:102;
             if(NativeMod.ResumeHint!=null){
                 if(NativeMod.Observing){
@@ -619,7 +644,7 @@ namespace GalaxyCoop.Native
                     Band(151,"创建房间","5 人及以上为实验性功能");
                     Text(new Rect(24,186,492,36),"共同开局点「开始游戏」，续玩可建房后读取自己的 P1 档。",light,15);
                     if(Hit(new Rect(20,233,248,40),"创建 Steam 房间",mint,ink)){LeaveField();createFour=true;Create();if(!working)createFour=false;}
-                    if(Hit(new Rect(274,233,248,40),"创建 TCP 房间",tile,light)){LeaveField();fourError="";NativeMod.BeginFour(true);return;}
+                    if(Hit(new Rect(274,233,248,40),"连接服务器",tile,light)){LeaveField();OpenServerPanel();return;}
                     NumberFields(288,false);
                 }else{
                     bool host=NativeMod.FourHost && NativeMod.Opening!=null;
@@ -631,7 +656,7 @@ namespace GalaxyCoop.Native
                     if(Checking)CheckPanel();
                     if(host && NativeMod.FourCodes!=null){
                         SeatsList(146,true);AddressLine(295);
-                        Text(new Rect(24,342,492,40),waiting?"将房主 IP 和不同的席位码分别发给好友。":"开局名单已确定，断线的好友可用原席位码重连。",muted,14);
+                        Text(new Rect(24,342,492,40),waiting?(ServerNet.InRoom?"好友连接同一服务器并输入房间码加入；服务器房间需满员后开始。":"好友连接同一服务器并输入房间码加入；无需分享 IP 或席位码。"):"开局名单已确定。服务器房间关闭后需重新创建房间。",muted,14);
                     }else if(host && IsHost && steamFour){
                         if(waiting)NumberHost(145);
                         if(showFriends && waiting)FourFriends();
@@ -651,7 +676,10 @@ namespace GalaxyCoop.Native
                             preview.SetLobbyPreview(false);expanded=false;LeaveField();return;
                         }
                     }
-                    if(waiting && KeyButton(new Rect(208,394,316,43),joined>1?"开始游戏   ·   "+joined+" 人":"开始游戏",joined>1 && !startPending,true))RequestLobbyStart();
+                    bool serverFull=!ServerNet.InRoom || joined>=ServerNet.MaxPlayers;
+                    bool canStart=(joined>1 && serverFull) || (joined>1 && !ServerNet.InRoom);
+                    string startLabel=!serverFull?"等待满员   "+joined+" / "+ServerNet.MaxPlayers:joined>1?"开始游戏   ·   "+joined+" 人":"开始游戏";
+                    if(waiting && KeyButton(new Rect(208,394,316,43),startLabel,canStart && !startPending,true))RequestLobbyStart();
                     if(!working && Hit(new Rect(18,394,waiting?181:506,43),host?"关闭房间":"离开房间",tile,light))CloseFour();
                 }
             }catch(Exception ex){fourError=ex.GetBaseException().Message;NativeMod.SafetyAlert(fourError);}
