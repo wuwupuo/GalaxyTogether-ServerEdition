@@ -1,0 +1,3 @@
+# 当前部署的 Galaxy Together 服务器（客户端大厅会自动填入）。
+# 连接串中的指纹为服务器证书 SHA-256；如服务器重装证书需要更新。
+galaxy://jihuang.youyishe.vip:4433#337b776cf4933cbd38437ed9878e29f8cd123fa69c9aff31e6daddcecc5f4529

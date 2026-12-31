@@ -51,6 +51,15 @@
 - Docker 镜像和 systemd 单元未在本机执行（Windows 主机，无 Docker）；Dockerfile/systemd 已提供。
 - Linux 服务端二进制未交叉编译；源码为跨平台 Rust，可在 Linux 上用 `cargo build --release -p galaxy-server` 或 Docker 构建。
 
+## 2.1 用户在其他机器构建的客户端包验证
+
+- 包：`GalaxyTogether-ServerEdition-0.3.137-windows-x64.zip`（SHA-256 `f096775372e243f9b91c1a4ce0d94c3c67b9261b6ae036237a9b75002ec55d02`），已复制到 `release/`。
+- 内容：`GalaxyNativePreview/GalaxyNativePreview.dll`（2,084,352 bytes）、`galaxy_client.dll`（7,683,072 bytes）、`GalaxyServer.txt`、`mod.yaml`、`mod_info.yaml`、`server/galaxy-server.exe`、`server/server.example.json`。
+- 检查 `GalaxyNativePreview.dll` 中包含 `ServerNet`/`ServerPanel`/`ServerWire`、`BeginServerFour`、`GalaxyServer.txt` 以及新 UI 文案（房间列表、搜索房间 ID、2 位字母 + 9 位数字、直接加入、不设置密码等），确认是包含最新房间列表/搜索/密码直连功能的构建。
+- 用包内 `galaxy_client.dll` 连接远程已部署服务器（`jihuang.youyishe.vip:4433`，启用 create_key）：**REMOTE_INTEGRATION PASS**（13 PASS，房间列表返回房间 ID、自动席位、中继、错误密钥拒绝）。
+- 用包内 `server/galaxy-server.exe` 在本机启动并跑 C# 端到端：**全部通过**，生成的房间 ID 为 `DI535057397`。
+- 说明：包内 `galaxy_client.dll` 与开发机构建哈希不同（不同机器/Rust 工具链），但 ABI 和协议兼容；`GalaxyNativePreview.dll` 已实际编译完成，可直接安装使用。
+
 ## 3. 最终产物
 
 | 产物 | 路径 | SHA-256 |
