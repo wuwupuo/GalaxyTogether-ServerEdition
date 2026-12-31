@@ -3,7 +3,7 @@
 ## 1. 目标与边界
 
 - 用 **QUIC/UDP（TLS 1.3）** 取代原版直连 TCP；客户端与服务端之间、服务端与房主/成员之间的所有网络流量都走 QUIC。
-- 新增中心服务器模式：客户端连接服务器 -> 浏览/创建房间 -> 好友用房间码加入 -> 在服务器房间内联机。
+- 新增中心服务器模式：客户端连接服务器 -> 浏览/搜索房间列表 -> 创建房间或输入房间 ID/密码加入 -> 在服务器房间内联机。
 - 服务端使用 **Rust**，客户端通过 **Rust 原生库（galaxy_client.dll）** 提供 QUIC 传输，C# 模组只保留原有游戏逻辑和界面。
 - 服务器是**房间协调 + 加密中转服务器**，不是无头 ONI 模拟器：游戏模拟仍由房主（P1）客户端运行，房主权威。服务器不运行游戏，也无法替房主计算。
 - Steam P2P 保留为原有可选路径；服务器模式不使用 TCP。新界面移除 TCP 直连入口，编译进模组的 Wire.Exchange / RoomServer 不再创建 TCP 套接字。
@@ -56,7 +56,7 @@
 - 房主在创建服务器房间并开始游戏时，生成原有 FourCodes（每个席位一个随机 32 字节密钥）并通过控制面发布 seat -> code 给服务器。
 - 服务器按加入顺序把空闲座位（2..max_players）分配给访客，返回该座位的 seat_code、房主虚拟 IP 和本机虚拟 IP。
 - 访客 C# 用这些信息调用原有 JoinFour(hostIp, seatCode, null)，走原有开局握手。房主不需要手工分享席位码。
-- 因此服务器知道席位码（HMAC 密钥）；这符合“可信自建服务器”的边界。房间码和房间密码仍用于访问控制。
+- 因此服务器知道席位码（HMAC 密钥）；这符合“可信自建服务器”的边界。房间 ID 用于列表/搜索，房间密码用于访问控制。
 - 一旦某座位被占用，即使成员掉线，该座位/虚拟 IP 也不回收，防止新加入者顶替旧席位；房主离开则房间关闭。房主可重新建房。
 
 ## 3. 服务器协议
@@ -94,7 +94,7 @@ pub struct RoomInfo {
   pub host_ip: String, pub my_ip: String, pub my_seat: u8,
   pub my_seat_code: String, pub seats_ready: bool, pub members: Vec<MemberInfo>,
 }
-pub struct RoomListing { pub name: String, pub host: String, pub players: u8, pub max_players: u8, pub has_password: bool, pub seats_ready: bool }
+pub struct RoomListing { pub room_code: String, pub name: String, pub host: String, pub players: u8, pub max_players: u8, pub has_password: bool, pub seats_ready: bool }
 pub enum ServerMsg {
   Hello { server_name: String, protocol: u16, build: u32, motd: String, max_members_per_room: u8, create_key_required: bool },
   Room(RoomInfo),
@@ -108,9 +108,9 @@ pub enum ErrorCode { BadRequest, ProtocolMismatch, Unauthorized, InvalidCredenti
 
 规则：
 - 每条连接最多属于一个房间；已加入后再 Create/Join 返回 AlreadyInRoom。
-- Create：需要 access_key（若服务器配置了 create_key）；校验名称（1..32 字符，去除控制字符、trim）、密码（0..64 字符）、max_players（2..=min(8, config.max_members_per_room)）。生成唯一房间码（8 位 A-Z2-9，去除易混字符）。房主座位 1，虚拟 IP 10.77.0.1；房间加入服务器状态。
+- Create：需要 access_key（若服务器配置了 create_key）；校验名称（1..32 字符，去除控制字符、trim）、密码（0..64 字符）、max_players（2..=min(8, config.max_members_per_room)）。生成唯一房间 ID（2 位随机大写字母 + 9 位随机数字，如 AB123456789）。房主座位 1，虚拟 IP 10.77.0.1；房间加入服务器状态。
 - PublishSeats：仅房主；必须在座位 2..=max_players 上提供完整、唯一的席位码（每个 3..=64 可见 ASCII 字符）；设置 seats_ready。
-- JoinRoom：房间码大小写不敏感；校验密码（Argon2id PHC 字符串）；若 seats_ready 且有空闲已发布座位则分配最小空闲座位，记录占用；否则 SeatsNotReady / Full。房间码/密码错误统一返回 InvalidCredentials（不暴露房间是否存在）。加入成功后不可再换座。
+- JoinRoom：房间 ID 大小写不敏感；校验密码（Argon2id PHC 字符串，空密码表示无密码房间）；若 seats_ready 且有空闲已发布座位则分配最小空闲座位，记录占用；否则 SeatsNotReady / Full。房间 ID/密码错误统一返回 InvalidCredentials。加入成功后不可再换座。
 - RoomStatus：返回当前 RoomInfo（成员列表按座位排序）；非房间成员返回 NotInRoom。
 - 离开/断线：成员离开释放连接；房主离开/断线关闭房间并关闭其他成员连接。普通成员离开不释放座位（防顶替）。
 - 所有控制消息校验 protocol/build；不匹配返回 ProtocolMismatch。
@@ -185,7 +185,7 @@ JSON 约定：
 ## 7. 安全防护清单
 
 - 传输：QUIC + TLS 1.3；证书指纹固定；无 0-RTT。
-- 身份/访问：房间码 40 bit 随机、房间密码 Argon2id、可选服务器创建密钥（常量时间比较）、每 IP 认证失败封禁、加入错误不泄露房间存在性。
+- 身份/访问：房间 ID 在列表中公开（2 位字母 + 9 位数字，用于搜索/展示）；房间密码 Argon2id（无密码房间可直连）、可选服务器创建密钥（常量时间比较）、每 IP 认证失败封禁。
 - 防滥用：每 IP 连接数、全局连接/房间/成员上限、每成员中继消息/字节令牌桶、控制 RPC 速率限制、并发流上限、payload/控制帧上限、超时与空闲清理、房间空闲回收。
 - 输入：严格长度/字符集/范围校验；昵称/房间名去控制字符；席位码格式；房间码规范化；bincode 有界反序列化；zstd 解压上限防 zip bomb。
 - 隔离：成员只能中继给同房间其他成员；不能给自己；非房主不能发布席位；断线/房主离开清理；座位不回收防顶替。

@@ -65,7 +65,7 @@ namespace GalaxyCoop.Native
 
         internal sealed class ServerRoomListing
         {
-            internal string Name = "", Host = "";
+            internal string RoomCode = "", Name = "", Host = "";
             internal int Players, MaxPlayers;
             internal bool HasPassword, SeatsReady;
         }
@@ -397,6 +397,7 @@ namespace GalaxyCoop.Native
                 foreach (JToken r in rooms)
                 {
                     var item = new ServerRoomListing();
+                    item.RoomCode = (string)r["room_code"] ?? "";
                     item.Name = (string)r["name"] ?? "";
                     item.Host = (string)r["host"] ?? "";
                     item.Players = r["players"] == null ? 0 : (int)r["players"];

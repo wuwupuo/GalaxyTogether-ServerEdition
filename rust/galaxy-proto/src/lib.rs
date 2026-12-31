@@ -26,9 +26,11 @@ pub const GAME_BUILD: u32 = 766861;
 pub const ALPN: &[u8] = b"galaxy-together/1";
 pub const DEFAULT_PORT: u16 = 4433;
 
-pub const ROOM_CODE_LEN: usize = 8;
-/// 32 unambiguous symbols (A-Z without I/O, plus 2-9); 8 symbols = 40 bits.
-pub const ROOM_CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/// Room IDs are 2 random uppercase letters followed by 9 random digits
+/// (e.g. "AB123456789"), as requested for the public room list/search.
+pub const ROOM_CODE_LEN: usize = 11;
+pub const ROOM_ID_LETTERS: &[u8; 26] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+pub const ROOM_ID_DIGITS: &[u8; 10] = b"0123456789";
 
 pub const MAX_ROOM_NAME_CHARS: usize = 32;
 pub const MAX_NICKNAME_CHARS: usize = 24;
@@ -201,6 +203,10 @@ pub struct RoomInfo {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoomListing {
+    /// Public room ID: 2 uppercase letters + 9 digits. Shown in the room list
+    /// and used for search/direct join; password-protected rooms still require
+    /// the room password.
+    pub room_code: String,
     pub name: String,
     pub host: String,
     pub players: u8,
@@ -376,16 +382,23 @@ pub fn normalize_room_code(raw: &str) -> String {
 }
 
 pub fn is_valid_room_code(code: &str) -> bool {
-    code.len() == ROOM_CODE_LEN && code.bytes().all(|b| ROOM_CODE_ALPHABET.contains(&b))
+    let b = code.as_bytes();
+    b.len() == ROOM_CODE_LEN
+        && b[..2].iter().all(|c| c.is_ascii_uppercase())
+        && b[2..].iter().all(|c| c.is_ascii_digit())
 }
 
-/// Generate a fresh 40-bit room code from the OS CSPRNG.
+/// Generate a fresh room ID from the OS CSPRNG: 2 uppercase letters + 9 digits.
 pub fn generate_room_code() -> String {
     let mut rng = rand::rngs::OsRng;
     let mut code = String::with_capacity(ROOM_CODE_LEN);
-    for _ in 0..ROOM_CODE_LEN {
-        let idx = rng.gen_range(0..ROOM_CODE_ALPHABET.len());
-        code.push(ROOM_CODE_ALPHABET[idx] as char);
+    for _ in 0..2 {
+        let idx = rng.gen_range(0..ROOM_ID_LETTERS.len());
+        code.push(ROOM_ID_LETTERS[idx] as char);
+    }
+    for _ in 0..9 {
+        let idx = rng.gen_range(0..ROOM_ID_DIGITS.len());
+        code.push(ROOM_ID_DIGITS[idx] as char);
     }
     code
 }
@@ -772,7 +785,7 @@ mod tests {
         check_roundtrip(&ClientMsg::JoinRoom {
             protocol: 1,
             build: 2,
-            code: "ABCDEFGH".into(),
+            code: "AB123456789".into(),
             password: "".into(),
         });
         check_roundtrip(&ClientMsg::ListRooms {
@@ -811,7 +824,7 @@ mod tests {
     #[test]
     fn server_messages_roundtrip() {
         let info = RoomInfo {
-            room_code: "ABCDEFGH".into(),
+            room_code: "AB123456789".into(),
             room_name: "Test".into(),
             max_players: 3,
             host_ip: "10.77.0.1".into(),
@@ -846,6 +859,7 @@ mod tests {
             ServerMsg::Room(info),
             ServerMsg::RoomList {
                 rooms: vec![RoomListing {
+                    room_code: "CD987654321".into(),
                     name: "r".into(),
                     host: "h".into(),
                     players: 2,
@@ -907,25 +921,22 @@ mod tests {
 
     #[test]
     fn room_codes() {
-        assert_eq!(ROOM_CODE_ALPHABET.len(), 32);
+        assert_eq!(ROOM_CODE_LEN, 11);
         for _ in 0..200 {
             let code = generate_room_code();
-            assert_eq!(code.len(), 8);
+            assert_eq!(code.len(), 11);
             assert!(is_valid_room_code(&code), "{code}");
-            assert!(
-                !code.contains('I')
-                    && !code.contains('O')
-                    && !code.contains('0')
-                    && !code.contains('1')
-            );
+            assert!(code.as_bytes()[..2].iter().all(|c| c.is_ascii_uppercase()));
+            assert!(code.as_bytes()[2..].iter().all(|c| c.is_ascii_digit()));
         }
-        assert!(is_valid_room_code("ABCDEFGH"));
-        assert!(!is_valid_room_code("abcdefgh"));
-        assert!(!is_valid_room_code("ABCDEFG"));
-        assert!(!is_valid_room_code("ABCDEFG0"));
-        assert!(!is_valid_room_code("ABCDEFGI"));
-        assert_eq!(normalize_room_code(" ab-cd efgh "), "ABCDEFGH");
-        assert!(is_valid_room_code(&normalize_room_code("ab-cd efgh")));
+        assert!(is_valid_room_code("AB123456789"));
+        assert!(!is_valid_room_code("ab123456789"));
+        assert!(!is_valid_room_code("AB12345678"));
+        assert!(!is_valid_room_code("AB12345678X"));
+        assert!(!is_valid_room_code("A1123456789"));
+        assert!(!is_valid_room_code("AB1234567890"));
+        assert_eq!(normalize_room_code(" ab-123 456789 "), "AB123456789");
+        assert!(is_valid_room_code(&normalize_room_code("ab-123 456789")));
     }
 
     #[test]

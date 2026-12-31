@@ -55,7 +55,7 @@ runtime DLLs need to be copied beside it.
 ### Tests
 
 * `galaxy-proto` unit tests: message round trips, size/trailing-byte rejection,
-  relay frame layouts, IPv4/virtual IP conversion, room code alphabet/normalization,
+  relay frame layouts, IPv4/virtual IP conversion, room ID (2 letters + 9 digits) normalization/validation,
   sanitizers, seat validation.
 * `galaxy-client` unit tests: fingerprint/address parsing, compression
   round-trip, incompressible fallback, 4 MiB decompression cap / 1 MiB wire cap,
@@ -275,8 +275,8 @@ checklist. Summary of behaviour:
   digests) when configured; validates/sanitises name (1..=32 chars), password
   (0..=64 chars) and max_players (2..=min(8, max_members_per_room)); checks
   already-in-room, per-IP room cap, global room cap and global member cap;
-  Argon2id-hashes non-empty passwords; allocates a unique 8-symbol room code
-  (alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, 40 bits) and seat 1 /
+  Argon2id-hashes non-empty passwords; allocates a unique 11-character room ID
+  (2 random uppercase letters + 9 random digits, e.g. `AB123456789`) and seat 1 /
   10.77.0.1 for the host.
 * **PublishSeats**: host only, complete/unique/valid codes for every seat
   2..=max_players; sets seats_ready. Re-publishing is only allowed while no
@@ -289,7 +289,7 @@ checklist. Summary of behaviour:
   window and trigger a temporary ban (Banned) after the configured threshold;
   successful auth clears the counter. Unknown-room/invalid-code joins perform a
   dummy Argon2 verification so timing does not trivially reveal room existence.
-* **ListRooms**: all live rooms with name, host nickname, active player count,
+* **ListRooms**: all live rooms with room_code (public room ID for list/search/direct join), name, host nickname, active player count,
   max_players, has_password, seats_ready; sorted case-insensitively by name/host.
 * **RoomStatus / Refresh**: current RoomInfo for members; NotInRoom otherwise.
   RoomStatus updates the room's idle timer.

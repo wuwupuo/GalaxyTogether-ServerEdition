@@ -97,8 +97,8 @@ namespace GalaxyCoop.Native {
     }
     private void AddressLine(float y){
         if(ServerNet.InRoom){
-            Text(new Rect(24,y,246,36),"服务器房间码    "+ServerNet.RoomCode,light,15);
-            if(Hit(new Rect(273,y,120,36),CopyText("复制房间码"),tile,light,14))CopyValue(ServerNet.RoomCode,"复制房间码");
+            Text(new Rect(24,y,246,36),"服务器房间 ID    "+ServerNet.RoomCode,light,15);
+            if(Hit(new Rect(273,y,120,36),CopyText("复制房间 ID"),tile,light,14))CopyValue(ServerNet.RoomCode,"复制房间 ID");
             Text(new Rect(398,y,126,36),"QUIC 已连接",mint,13,TextAnchor.MiddleRight);
             return;
         }
@@ -136,7 +136,7 @@ namespace GalaxyCoop.Native {
             if(opening && NativeMod.Opening.HasSeat(i))
                 state+="   "+(NativeMod.LobbyPing[i]>0?NativeMod.LobbyPing[i]+" ms":"测量中");
             Text(new Rect(160,top,174,45),state,online || state.StartsWith("已连接")?mint:light,15);
-            string action=ServerNet.InRoom?"复制房间码":"复制席位码",key=action+i;
+            string action=ServerNet.InRoom?"复制房间 ID":"复制席位码",key=action+i;
             if(Hit(new Rect(340,top+5,178,35),CopyText(key)==key?action:"已复制",ink,light,14)){
                 try{
                     if(ServerNet.InRoom)CopyValue(ServerNet.RoomCode,key);

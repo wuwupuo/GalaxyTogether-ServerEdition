@@ -272,7 +272,13 @@ async fn create_list_publish_join_and_relay_both_directions() {
         .expect("create");
     assert_eq!(created.room_name, "Relay Room");
     assert_eq!(created.max_players, 4);
-    assert_eq!(created.room_code.len(), 8);
+    assert_eq!(created.room_code.len(), 11);
+    assert!(created.room_code.as_bytes()[..2]
+        .iter()
+        .all(|c| c.is_ascii_uppercase()));
+    assert!(created.room_code.as_bytes()[2..]
+        .iter()
+        .all(|c| c.is_ascii_digit()));
     assert_eq!(created.my_seat, 1);
     assert!(!created.seats_ready);
     assert_eq!(created.members.len(), 1);
@@ -283,6 +289,7 @@ async fn create_list_publish_join_and_relay_both_directions() {
     // list before seats are published
     let rooms = host.list_rooms(T).await.expect("list");
     assert_eq!(rooms.len(), 1);
+    assert_eq!(rooms[0].room_code, created.room_code);
     assert_eq!(rooms[0].name, "Relay Room");
     assert_eq!(rooms[0].host, "HostNick");
     assert_eq!(rooms[0].players, 1);
@@ -571,7 +578,7 @@ async fn auth_failures_trigger_temporary_ban_and_create_key_is_required() {
         }) => {}
         other => panic!("expected Banned for correct key while banned, got {other:?}"),
     }
-    match client.join_room("ABCDEFGH", "", T).await {
+    match client.join_room("AB123456789", "", T).await {
         Err(ClientError::Server {
             code: ErrorCode::Banned,
             ..
@@ -1655,7 +1662,7 @@ fn ffi_end_to_end_poll_respond_request_and_buffers() {
     assert_eq!(created["room"]["members"][0]["nickname"], "FFIHost");
     assert_eq!(created["room"]["members"][0]["host"], true);
     let room_code = created["room"]["room_code"].as_str().unwrap().to_string();
-    assert_eq!(room_code.len(), 8);
+    assert_eq!(room_code.len(), 11);
 
     // ---- publish seats (JSON input) ----
     let seats_json = cstr(
@@ -1880,6 +1887,7 @@ fn ffi_end_to_end_poll_respond_request_and_buffers() {
     assert_eq!(rc, 0);
     let rooms: Value = serde_json::from_str(&read_cstr_buf(&big)).unwrap();
     assert_eq!(rooms["rooms"].as_array().unwrap().len(), 1);
+    assert_eq!(rooms["rooms"][0]["room_code"], room_code);
     assert_eq!(rooms["rooms"][0]["name"], "FFI Room");
     assert_eq!(rooms["rooms"][0]["players"], 2);
 

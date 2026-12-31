@@ -656,7 +656,7 @@ namespace GalaxyCoop.Native
                     if(Checking)CheckPanel();
                     if(host && NativeMod.FourCodes!=null){
                         SeatsList(146,true);AddressLine(295);
-                        Text(new Rect(24,342,492,40),waiting?(ServerNet.InRoom?"好友连接同一服务器并输入房间码加入；服务器房间需满员后开始。":"好友连接同一服务器并输入房间码加入；无需分享 IP 或席位码。"):"开局名单已确定。服务器房间关闭后需重新创建房间。",muted,14);
+                        Text(new Rect(24,342,492,40),waiting?(ServerNet.InRoom?"好友连接同一服务器并输入房间 ID 加入；服务器房间需满员后开始。":"好友连接同一服务器并输入房间 ID 加入；无需分享 IP 或席位码。"):"开局名单已确定。服务器房间关闭后需重新创建房间。",muted,14);
                     }else if(host && IsHost && steamFour){
                         if(waiting)NumberHost(145);
                         if(showFriends && waiting)FourFriends();

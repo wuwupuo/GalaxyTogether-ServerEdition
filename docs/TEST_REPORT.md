@@ -20,9 +20,9 @@
 
 结果：**13 PASS**
 
-- host connect / create room / publish seats
+- host connect / create room（房间 ID 11 位：2 字母 + 9 数字）/ publish seats
 - guest connect / assigned seat 2 / received seat code
-- room list shows both members
+- room list shows room ID and both members
 - refresh returns room members
 - host received authenticated request
 - guest relay roundtrip
@@ -30,12 +30,18 @@
 - wrong-key request rejected
 - 进程退出码：HOST 0，GUEST 0；整体 INTEGRATION PASS
 
-这次测试验证了 C# P/Invoke 函数签名、JSON 输出解析、QUIC 中继、端到端 HMAC 信封、重放缓存、错误密钥拒绝、房间列表/刷新和自动席位分配。
+这次测试验证了 C# P/Invoke 函数签名、JSON 输出解析、QUIC 中继、端到端 HMAC 信封、重放缓存、错误密钥拒绝、房间列表/刷新、房间 ID 格式和自动席位分配。
+
+### 远程服务器联调
+
+- 目标：`galaxy://jihuang.youyishe.vip:4433#337b776cf4933cbd38437ed9878e29f8cd123fa69c9aff31e6daddcecc5f4529`（UDP 4433，服务端已启用 create_key）
+- 结果：**REMOTE_INTEGRATION PASS**（HOST 0 / GUEST 0）；生成的房间 ID 为 `YD270457963`（2 字母 + 9 数字），列表/刷新/中继/错误密钥拒绝全部通过。
+- 说明：首次测试因复制 create_key 时多了 2 个字符导致 Unauthorized；修正后通过，说明服务端的创建密钥校验生效。
 
 ### 手动/冒烟
 
 - `galaxy-client` 的 smoke 示例：`SMOKE OK`；大 payload 压缩：发送 raw 56,018 → wire 975，接收 raw 56,019 → wire 976。
-- 服务器日志确认房间码只记录前 2 位（如 `BM**`），不记录 payload/密码/席位码。
+- 服务器日志确认房间 ID 只记录前 2 位（如 `AB**`），不记录 payload/密码/席位码。
 
 ## 2. 未能执行的测试（环境限制）
 

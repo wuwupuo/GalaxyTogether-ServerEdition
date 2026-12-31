@@ -1095,6 +1095,7 @@ fn handle_list(state: &AppState) -> ServerMsg {
         .map(|room| {
             let rs = lock(&room.state);
             RoomListing {
+                room_code: room.code.clone(),
                 name: room.name.clone(),
                 host: rs
                     .seats
@@ -1801,7 +1802,7 @@ mod tests {
 
     #[test]
     fn short_room_never_logs_full_code() {
-        let code = "ABCDEFGH";
+        let code = "AB123456789";
         let s = short_room(code);
         assert_eq!(s, "AB**");
         assert!(!s.contains("CDEFGH"));
@@ -1894,7 +1895,7 @@ mod tests {
         assert!(create_capacity_error(&hub, &cfg, ip).is_none());
         let mut hub = hub;
         hub.rooms
-            .insert("ABCDEFGH".into(), Arc::new(test_room("ABCDEFGH", ip)));
+            .insert("AB123456789".into(), Arc::new(test_room("AB123456789", ip)));
         let err = create_capacity_error(&hub, &cfg, ip).unwrap();
         assert!(matches!(
             err,
@@ -1947,7 +1948,7 @@ mod tests {
     #[test]
     fn room_info_masks_codes_and_sorts_members() {
         let cfg = Config::default();
-        let room = test_room("ABCDEFGH", "127.0.0.1".parse().unwrap());
+        let room = test_room("AB123456789", "127.0.0.1".parse().unwrap());
         let mut rs = lock(&room.state);
         rs.seats.insert(
             HOST_SEAT,
@@ -2001,7 +2002,7 @@ mod tests {
     #[test]
     fn in_flight_guard_decrements_on_drop() {
         let cfg = Config::default();
-        let room = Arc::new(test_room("ABCDEFGH", "127.0.0.1".parse().unwrap()));
+        let room = Arc::new(test_room("AB123456789", "127.0.0.1".parse().unwrap()));
         {
             let mut rs = lock(&room.state);
             rs.in_flight.insert(1, 1);
