@@ -1,0 +1,64 @@
+# 验证报告（服务器版）
+
+## 1. 已实际执行的测试
+
+### Rust 工作区（BBR + 格式化后）
+
+- 命令：`cargo test --release`（在 `rust/`，使用独立 target 目录复核）
+- 结果：**74 passed, 0 failed**
+  - galaxy-client: 8
+  - galaxy-client-ffi: 8
+  - galaxy-proto: 12
+  - galaxy-server lib: 27
+  - galaxy-server integration: **19**（真实启动 `galaxy-server.exe`，经 UDP QUIC）
+  - 其余 bin/doc-tests: 0
+- 集成测试覆盖：连接/Hello/Ping/列表/刷新、建房/发布席位/加入、双向中继、错误密码、创建密钥与认证封禁、房间满/未发布席位/权限、非法目标/自己/非成员、超大帧、控制 RPC 限流、中继洪水限流、压缩与统计、房主断线关闭房间、TLS 指纹不匹配、空闲房间清理、每 IP 连接上限、全局房间/成员上限、FFI 端到端 poll/respond/request/buffer 语义、并发请求、座位不回收。
+
+### C# 传输层端到端（非 Unity 的 .NET Framework 测试程序）
+
+测试程序直接编译 `ServerNet.cs`、`ServerWire.cs`、`Wire.cs`、`Session.cs`，加载最终 `galaxy_client.dll`，启动最终 `galaxy-server.exe`，用两个进程模拟房主与访客。
+
+结果：**13 PASS**
+
+- host connect / create room / publish seats
+- guest connect / assigned seat 2 / received seat code
+- room list shows both members
+- refresh returns room members
+- host received authenticated request
+- guest relay roundtrip
+- host rejected wrong-key request
+- wrong-key request rejected
+- 进程退出码：HOST 0，GUEST 0；整体 INTEGRATION PASS
+
+这次测试验证了 C# P/Invoke 函数签名、JSON 输出解析、QUIC 中继、端到端 HMAC 信封、重放缓存、错误密钥拒绝、房间列表/刷新和自动席位分配。
+
+### 手动/冒烟
+
+- `galaxy-client` 的 smoke 示例：`SMOKE OK`；大 payload 压缩：发送 raw 56,018 → wire 975，接收 raw 56,019 → wire 976。
+- 服务器日志确认房间码只记录前 2 位（如 `BM**`），不记录 payload/密码/席位码。
+
+## 2. 未能执行的测试（环境限制）
+
+- **完整模组 DLL 编译**：本机没有安装 Steam 版《缺氧：眼冒金星》构建 766861，缺少 `Assembly-CSharp.dll` 等游戏程序集，因此无法运行 `Coop/native/Build.ps1` 生成最终 `GalaxyNativePreview.dll`。
+  - 已做：新增 C# 文件用 .NET Framework 4.x `csc.exe` 编译通过（含 `ServerPanel.cs` 的 UI 桩编译）；全部 174 个 C# 源文件用 tree-sitter 解析无语法错误；`Check-Locale` 等价检查 0 缺失；人工核对了新增调用与现有成员。
+  - 需要在装有 ONI 766861 的机器上运行 `./Coop/native/Build.ps1`（会自动构建 Rust 客户端库并复制 `galaxy_client.dll`）。
+- Docker 镜像和 systemd 单元未在本机执行（Windows 主机，无 Docker）；Dockerfile/systemd 已提供。
+- Linux 服务端二进制未交叉编译；源码为跨平台 Rust，可在 Linux 上用 `cargo build --release -p galaxy-server` 或 Docker 构建。
+
+## 3. 最终产物
+
+| 产物 | 路径 | SHA-256 |
+| --- | --- | --- |
+| 客户端原生库 | `rust/dist/galaxy_client.dll` | `56167cb91773e6837368fb970d04afe165c328a13804094080aa1ff43a9b39d3` |
+| 服务端（Windows） | `rust/dist/galaxy-server.exe` | `fab220cc32223af7854608c5a22fb5b2f91d1581a917bb6063a17730ce352512` |
+| 服务端别名 | `rust/dist/galaxy_server.exe` | 同上 |
+| 完整包 | `GalaxyTogether-ServerEdition.zip` | — |
+
+## 4. 本地复现 C# 传输测试
+
+（测试程序未打包进仓库；如需可要求补充。）步骤：
+
+1. 在 `rust/` 执行 `cargo build --release -p galaxy-client-ffi -p galaxy-server`。
+2. 将 `rust/target/release/galaxy_client.dll` 放在测试程序同目录。
+3. 启动 `galaxy-server.exe --listen 127.0.0.1:24433 --public-host 127.0.0.1 --data-dir data`，从 `data/server.info` 取 `connection_string`。
+4. 用 `csc` 编译 `ServerNet.cs`、`ServerWire.cs`、`Wire.cs`、`Session.cs` 和测试程序，引用 `Newtonsoft.Json.dll`；按 host/guest 两进程运行。
