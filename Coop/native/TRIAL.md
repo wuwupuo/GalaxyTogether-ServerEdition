@@ -1,5 +1,7 @@
 # Galaxy Together · 0.3.137 实验版 / Experimental
 
+> **服务器版说明 / Server edition:** 本分支已移除多人面板的 TCP 直连入口，新增「连接服务器」：Rust QUIC 服务器 + 房间码 + 自动席位分配。部署与使用见 [docs/SERVER_DEPLOY.md](../../docs/SERVER_DEPLOY.md)。Steam P2P 路径保留；旧版双人 TCP 配对存档暂不支持服务器续玩。
+
 ## V0.3.137 存档副本校验 / Save copy verification
 
 保留舱内动植物材质，兼容旧交割与已保存的零材质生物。火箭交割支持跨轮次收齐乱序和重复分片，按原编号验收。原版保存后在后台核对存档正文和本次历史编号。后台写入未完成会重试，避免将只有文件头的副本标为可恢复。
