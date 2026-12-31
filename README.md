@@ -2,6 +2,7 @@
 
 《缺氧：眼冒金星》多人联机模组 **Galaxy Together** 的服务器化分支：各自开荒、跨星合作，并新增独立的 Rust QUIC 中继服务器、客户端「连接服务器」入口、房间列表/搜索、房间 ID、可选密码与自动席位分配。
 
+- **本仓库**：[wuwupuo/GalaxyTogether-ServerEdition](https://github.com/wuwupuo/GalaxyTogether-ServerEdition)
 - **上游原版仓库**：[xiaoxiaoOvO2659/GalaxyNativePreview](https://github.com/xiaoxiaoOvO2659/GalaxyNativePreview)
 - **上游原版发布**：[V0.3.137](https://github.com/xiaoxiaoOvO2659/GalaxyNativePreview/releases/tag/v0.3.137)
 - **原版玩法与更新说明**：[CHANGELOG-0.3.137.md](CHANGELOG-0.3.137.md) · [安装与联机说明](Coop/native/TRIAL.md)
